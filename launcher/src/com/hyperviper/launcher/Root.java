@@ -42,6 +42,12 @@ final class Root {
         return lastLine(out).equals("started");
     }
 
+    /** Runs a short shell script as root and waits. Returns its stdout+stderr joined, or null on timeout / no root. */
+    synchronized String runOnce(String shellCommand, int seconds) {
+        if (su == null) return null;
+        return run(su, shellCommand + "\n", seconds);
+    }
+
     /** Some kinds of su print a notice first. */
     private static String lastLine(String s) {
         return s == null ? "" : s.trim().substring(s.trim().lastIndexOf('\n') + 1).trim();

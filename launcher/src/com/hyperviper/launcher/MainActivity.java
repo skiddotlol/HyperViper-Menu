@@ -68,6 +68,8 @@ public final class MainActivity extends Activity {
     private boolean rooted, busy, watching;
     private long launchedAt;
 
+    private static final String BYPASS_DEFAULT_PATH = "/sdcard/Download/fuckyoumeta-android/run-android.sh";
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -227,9 +229,57 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void bypassAndLaunch() {
+        if (busy || !rooted) return;
+        setBusy(true);
+        String path = settings.getString("bypassPath", BYPASS_DEFAULT_PATH).trim();
+        if (path.isEmpty()) path = BYPASS_DEFAULT_PATH;
+        String quoted = "'" + path.replace("'", "'\\''") + "'";
+        String command = "[ -f " + quoted + " ] || { echo 'MISSING'; exit 3; }\nsh " + quoted + " --force";
+        say("Applying auth-fail bypass...");
+        final String bypassPath = path;
+        rootWork.execute(() -> {
+            String out = root.runOnce(command, 60);
+            boolean missing = out != null && out.contains("MISSING");
+            boolean ok = out != null && !missing && (out.contains("[+] checkPackages/checkBinaries patched")
+                    || out.contains("already patched this boot"));
+            String message;
+            if (ok) message = "Auth bypass applied. Launching...";
+            else if (missing) message = "fuckyoumeta-android/ not found at " + bypassPath + ". Drop it there and try again.";
+            else if (out == null) message = "Bypass timed out or root isn't working.";
+            else message = "Bypass failed:\n" + trimTail(out);
+            try (PrintWriter w = new PrintWriter(new FileOutputStream(new File(getFilesDir(), "script.log"), true))) {
+                w.println("--- bypass run ---");
+                w.println(out == null ? "(no output)" : out);
+                w.println("--- bypass result: " + (ok ? "ok" : "failed") + " ---");
+            } catch (IOException ignored) {}
+            final boolean passed = ok;
+            final String shown = message;
+            screen.post(() -> {
+                step.setText(shown);
+                readConsole();
+                if (passed) {
+                    doLaunch();  // keeps busy=true from the bypass setBusy; no double-click possible
+                } else {
+                    setBusy(false);
+                }
+            });
+        });
+    }
+
+    private static String trimTail(String s) {
+        String t = s.trim();
+        if (t.length() <= 400) return t;
+        return "..." + t.substring(t.length() - 400);
+    }
+
     private void launch() {
         if (busy || !rooted) return;
         setBusy(true);
+        doLaunch();
+    }
+
+    private void doLaunch() {
         boolean restart = settings.getBoolean("restart", false), updateFirst = settings.getBoolean("updateFirst", true);
         work.execute(() -> {
             String note = "";
@@ -481,6 +531,12 @@ public final class MainActivity extends Activity {
             if (!busy) checkRoot();
         }), size(this, WRAP, WRAP, 12));
         page.addView(help, size(this, FILL, WRAP, 22));
+
+        LinearLayout bypassCard = card(this);
+        bypassCard.addView(text(this, "Auth Failed?", 17, TEXT, true));
+        bypassCard.addView(text(this, "Gorilla Tag sometimes thinks a rooted headset is running a modded copy and refuses to open. This button attaches a Frida bypass to com.oculus.appsafety first, then launches. Needs fuckyoumeta-android/ dropped in /sdcard/Download. Best run right after a reboot, before you open the game any other way.", 14, DIM, false), size(this, FILL, WRAP, 4));
+        bypassCard.addView(button(this, "Bypass + Launch", this::bypassAndLaunch), size(this, WRAP, WRAP, 12));
+        page.addView(bypassCard, size(this, FILL, WRAP, 14));
         return page;
     }
 
@@ -531,6 +587,7 @@ public final class MainActivity extends Activity {
         LinearLayout more = card(this);
         field(more, "pc", "Update address", "Found automatically");
         field(more, "su", "Root command", "Found automatically");
+        field(more, "bypassPath", "Auth bypass script", BYPASS_DEFAULT_PATH);
         page.addView(more, size(this, FILL, WRAP, 14));
 
         LinearLayout about = card(this);
