@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(hyperviper-menu VERSION 0.1.0 LANGUAGES CXX)
 
-option(DHV_FORCE_ALLOW_ALL_LOBBIES "Explicit development override for lobby restrictions" ON)
+option(HV_FORCE_ALLOW_ALL_LOBBIES "Explicit development override for lobby restrictions" ON)
 
 if(NOT ANDROID OR NOT ANDROID_ABI STREQUAL "arm64-v8a")
     message(FATAL_ERROR "Build with scripts/build.ps1, which sets up the Android NDK.")

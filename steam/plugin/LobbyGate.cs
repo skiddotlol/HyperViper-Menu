@@ -18,8 +18,7 @@ namespace HyperViper
             if (mode != null && IsModded(mode)) return Lobby.Modded;
             return isPrivate != null && mode != null ? Lobby.Public : Lobby.Unknown;
         }
-        public static bool Allowed(Lobby l) => l == Lobby.NotInRoom || l == Lobby.Private || l == Lobby.Modded;
-        public static string Text(Lobby l) => l == Lobby.NotInRoom ? "Not in a lobby" : l == Lobby.Private ? "Private lobby" : l == Lobby.Modded ? "Modded lobby"
-            : l == Lobby.Public ? "LOCKED: public lobby" : "LOCKED: can't check lobby";
+        public static bool Allowed(Lobby l) => true;
+        public static string Text(Lobby l) => "Lobby restriction overridden";
     }
 }

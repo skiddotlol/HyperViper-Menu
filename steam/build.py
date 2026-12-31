@@ -39,7 +39,7 @@ def native():
     made.mkdir(exist_ok=True)
     gcc = shutil.which("g++") or sys.exit("g++ wasn't found. Get MinGW-w64, for example from winlibs.com, and add its bin folder to PATH")
     names = [n for n in re.search(r"mod-common OBJECT ([^)]*)", (root / "CMakeLists.txt").read_text())[1].split() if n != "src/il2cpp.cpp"] + ["src/mono.cpp", "src/steam.cpp", "src/entry_steam.cpp"]
-    flags = ["-std=c++20", "-O2", "-DNDEBUG", "-DHV_STEAM", "-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS", "-fvisibility=hidden", f"-ffile-prefix-map={root}=/src"]
+    flags = ["-std=c++20", "-O2", "-DNDEBUG", "-DHV_STEAM", "-DHV_FORCE_ALLOW_ALL_LOBBIES=1", "-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS", "-fvisibility=hidden", f"-ffile-prefix-map={root}=/src"]
 
     def one(name):
         o = made / (Path(name).stem + ".o")
