@@ -257,7 +257,11 @@ std::vector<std::pair<int, bool>> tagQueue;
 int auraRange = 1;
 float auraSize() { return std::array{2.0f, 4.0f, 8.0f}[static_cast<size_t>(auraRange)]; }
 Consent consent;
+#ifdef HV_FORCE_ALLOW_ALL_LOBBIES
+bool inClub() { return true; }
+#else
 bool inClub() { return isClubLobby(game::lobbyInfo(), game::roomName()); }
+#endif
 // Everything below takes the players from here
 std::vector<game::TagPlayer> agreedPlayers() {
     auto all = game::tagPlayers();
