@@ -6,3 +6,11 @@
 HyperViper-Menu.zip
 *.apk
 __pycache__/
+
+# locally pip --target installed deps for the publish/updater — not tracked upstream
+pc/cryptography*/
+pc/cffi*/
+pc/pycparser*/
+pc/_cffi_backend*
+pc/*.dist-info/
+pc/__pycache__/
