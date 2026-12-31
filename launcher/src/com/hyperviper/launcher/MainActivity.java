@@ -64,11 +64,21 @@ public final class MainActivity extends Activity {
     private Ui.LaunchButton launch;
     private Ui.Light light;
     private TextView rootText, rootHelp, step, build, updateText, installedText, console;
+    private TextView bypassStatus, bypassButton;
     private ProgressBar progress;
-    private boolean rooted, busy, watching;
+    private boolean rooted, busy, watching, bypassScanning;
+    private volatile String bypassFound = "";
     private long launchedAt;
 
     private static final String BYPASS_DEFAULT_PATH = "/sdcard/Download/fuckyoumeta-android/run-android.sh";
+    private static final String[] BYPASS_SEARCH = {
+            BYPASS_DEFAULT_PATH,
+            "/storage/emulated/0/Download/fuckyoumeta-android/run-android.sh",
+            "/sdcard/fuckyoumeta-android/run-android.sh",
+            "/sdcard/Documents/fuckyoumeta-android/run-android.sh",
+            "/sdcard/Android/data/fuckyoumeta-android/run-android.sh",
+    };
+    private static final String BYPASS_DOWNLOAD = "https://github.com/skiddotlol/HyperViper-Menu/releases/latest";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -112,6 +122,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (!rooted) checkRoot();  // coming back from the root app, for example
+        else if (bypassFound.isEmpty()) scanForBypass();  // user may have just dropped the folder
     }
 
     @Override
@@ -229,11 +240,77 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void scanForBypass() {
+        if (bypassScanning || !rooted) return;
+        bypassScanning = true;
+        screen.post(() -> {
+            if (bypassStatus != null) bypassStatus.setText("Looking for the bypass bundle...");
+        });
+        rootWork.execute(() -> {
+            String custom = settings.getString("bypassPath", "").trim();
+            String found = "";
+            // 1. honor the custom path if it actually exists
+            if (!custom.isEmpty()) {
+                String out = root.runOnce("[ -f " + quoteSh(custom) + " ] && echo FOUND || echo MISSING", 10);
+                if (out != null && out.contains("FOUND")) found = custom;
+            }
+            // 2. check the common known locations
+            if (found.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                for (String p : BYPASS_SEARCH) sb.append("[ -f ").append(quoteSh(p)).append(" ] && { echo ")
+                        .append(quoteSh(p)).append("; exit 0; }\n");
+                sb.append("echo MISSING\n");
+                String out = root.runOnce(sb.toString(), 10);
+                if (out != null) {
+                    for (String line : out.trim().split("\n")) {
+                        String t = line.trim();
+                        if (!t.isEmpty() && !t.contains("MISSING")) { found = t; break; }
+                    }
+                }
+            }
+            // 3. last-ditch find across /sdcard — bounded, best-effort, swallows errors
+            if (found.isEmpty()) {
+                String out = root.runOnce("find /sdcard -maxdepth 5 -name run-android.sh -path '*fuckyoumeta*' 2>/dev/null | head -1", 20);
+                if (out != null && !out.trim().isEmpty()) found = out.trim();
+            }
+            bypassFound = found;
+            bypassScanning = false;
+            screen.post(this::showBypassStatus);
+        });
+    }
+
+    private static String quoteSh(String s) {
+        return "'" + s.replace("'", "'\\''") + "'";
+    }
+
+    private void showBypassStatus() {
+        if (bypassStatus == null || bypassButton == null) return;
+        if (!rooted) {
+            bypassStatus.setText("Needs root first.");
+            bypassStatus.setTextColor(DIM);
+            bypassButton.setEnabled(false);
+            bypassButton.setAlpha(0.5f);
+            return;
+        }
+        if (bypassFound.isEmpty()) {
+            bypassStatus.setText("Bypass bundle not found on the headset.\nDownload fuckyoumeta-android.zip from " + BYPASS_DOWNLOAD
+                    + "\nExtract it into /sdcard/Download/ (the fuckyoumeta-android folder goes directly inside Download), then press Scan Again.");
+            bypassStatus.setTextColor(AMBER);
+            bypassButton.setEnabled(false);
+            bypassButton.setAlpha(0.5f);
+        } else {
+            bypassStatus.setText("Bypass ready at " + bypassFound);
+            bypassStatus.setTextColor(GREEN);
+            bypassButton.setEnabled(!busy);
+            bypassButton.setAlpha(busy ? 0.5f : 1f);
+        }
+    }
+
     private void bypassAndLaunch() {
         if (busy || !rooted) return;
+        if (bypassFound.isEmpty()) { step.setText("Bypass bundle isn't on the headset yet."); return; }
         setBusy(true);
-        String path = settings.getString("bypassPath", BYPASS_DEFAULT_PATH).trim();
-        if (path.isEmpty()) path = BYPASS_DEFAULT_PATH;
+        String path = bypassFound;
         String quoted = "'" + path.replace("'", "'\\''") + "'";
         String command = "[ -f " + quoted + " ] || { echo 'MISSING'; exit 3; }\nsh " + quoted + " --force";
         say("Applying auth-fail bypass...");
@@ -388,6 +465,11 @@ public final class MainActivity extends Activity {
         if (on) progress.setProgress(0);
         progress.setIndeterminate(on && !watching);
         launch.setReady(rooted && !on);
+        if (bypassButton != null) {
+            boolean usable = rooted && !on && !bypassFound.isEmpty();
+            bypassButton.setEnabled(usable);
+            bypassButton.setAlpha(usable ? 1f : 0.5f);
+        }
     }
 
     private void showRoot(boolean yes) {
@@ -396,6 +478,8 @@ public final class MainActivity extends Activity {
         rootText.setText(yes ? "Rooted! Ready To Launch" : "Not Rooted");
         helpCard.setVisibility(yes ? View.GONE : View.VISIBLE);
         launch.setReady(yes && !busy);
+        showBypassStatus();
+        if (yes) scanForBypass();
     }
 
     private void showInstalled() {
@@ -534,8 +618,21 @@ public final class MainActivity extends Activity {
 
         LinearLayout bypassCard = card(this);
         bypassCard.addView(text(this, "Auth Failed?", 17, TEXT, true));
-        bypassCard.addView(text(this, "Gorilla Tag sometimes thinks a rooted headset is running a modded copy and refuses to open. This button attaches a Frida bypass to com.oculus.appsafety first, then launches. Needs fuckyoumeta-android/ dropped in /sdcard/Download. Best run right after a reboot, before you open the game any other way.", 14, DIM, false), size(this, FILL, WRAP, 4));
-        bypassCard.addView(button(this, "Bypass + Launch", this::bypassAndLaunch), size(this, WRAP, WRAP, 12));
+        bypassCard.addView(text(this, "Gorilla Tag sometimes thinks a rooted headset is running a modded copy. This button attaches a Frida bypass to com.oculus.appsafety first, then launches. Best right after a reboot.", 14, DIM, false), size(this, FILL, WRAP, 4));
+        bypassStatus = text(this, "Looking for the bypass bundle...", 14, DIM, false);
+        bypassCard.addView(bypassStatus, size(this, FILL, WRAP, 10));
+
+        LinearLayout buttons = row(this);
+        bypassButton = button(this, "Bypass + Launch", this::bypassAndLaunch);
+        bypassButton.setEnabled(false);
+        bypassButton.setAlpha(0.5f);
+        buttons.addView(bypassButton);
+        TextView scanAgain = button(this, "Scan Again", () -> { if (rooted && !bypassScanning) scanForBypass(); });
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        scanLp.leftMargin = dp(this, 10);
+        buttons.addView(scanAgain, scanLp);
+        bypassCard.addView(buttons, size(this, FILL, WRAP, 12));
+
         page.addView(bypassCard, size(this, FILL, WRAP, 14));
         return page;
     }
