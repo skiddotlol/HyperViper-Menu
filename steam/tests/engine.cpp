@@ -1,7 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Starts the game's own script engine without the game, loads the game's real files in it, and starts the menu there:
-//   engine <game folder> <HyperViper.native> <Probe.dll>
-// That shows if the menu finds every class, method and field it needs, and if src/mono.cpp works (Probe.cs).
 #include <windows.h>
 
 #include <cmath>
@@ -43,7 +39,6 @@ int main(int, char** argv) {
     check("the menu fits this version of the game", ok);
     std::printf("%d things not found\n", missing);
 
-    // src/mono.cpp on real objects
     using namespace il2cpp;
     init([](char const* n) { return reinterpret_cast<void*>(GetProcAddress(mono, n)); });
     get<void* (*)(void*, char const*)>(mono, "mono_domain_assembly_open")(domain, argv[3]);
@@ -81,8 +76,7 @@ int main(int, char** argv) {
     get<void (*)(int)>(mono, "mono_gc_collect")(2);
     check("a kept object survives cleaning up", toString(keep.get()) == "kept");
     check("where an object is, the way Plugin.cs asks", unbox<intptr_t>(call(findMethod(c, "Address", {"System.Object"}), nullptr, {o})) == reinterpret_cast<intptr_t>(o));
-    // A note on one of the game's real players, the way game.cpp shares it, starting from the player itself
-    load("Photon3Unity3D"), load("PhotonRealtime");
+    load("Photon3Unity3D"), load("PhotonRealtime"), load("PhotonUnityNetworking");
     {
         auto* type = findClass("PhotonRealtime", "Photon.Realtime", "Player");
         auto* player = type ? newObject(type) : nullptr;
@@ -105,14 +99,22 @@ int main(int, char** argv) {
         auto read = [&] { return call(findMethod(t, "get_Item", {"System.Object"}), stored, {key}).value; };
         bool shared = share("1;0"); auto* there = read();
         check("a note is shared and read", shared && there && classOf(there) == classOf(key) && toString(there) == "1;0");
+        int theirs = 7; bool notMine = false;
+        auto* other = newObject(type);
+        bool joined = call(findAnyMethod(type, ".ctor", 4), other, {newString("them"), &theirs, &notMine, stored}).ok;
+        auto* crowd = newArray(type, 1);
+        if (crowd) static_cast<Il2CppObject**>(arrayData(crowd))[0] = other;
+        auto* them = crowd && arrayLength(crowd) == 1 ? static_cast<Il2CppObject**>(arrayData(crowd))[0] : nullptr;
+        auto* heard = them ? call(findMethod(t, "get_Item", {"System.Object"}), call(get, them).value, {key}).value : nullptr;
+        check("another player's note arrives when they join", joined && heard && toString(heard) == "1;0" && unbox<int>(call(findMethod(type, "get_ActorNumber"), them)).value_or(0) == 7);
+        check("the lobby's list of players", findMethod(findClass("PhotonUnityNetworking", "Photon.Pun", "PhotonNetwork"), "get_PlayerListOthers") != nullptr);
         check("a note is taken away", share(nullptr) && !read());
         check("names of what is there", methodNames(c).find(" SetCustomProperties") != std::string::npos);
     }
-    // Frames before there is a player, as while the game is loading
     auto frame = [&](char const* n) { get<void (*)()>(native, n)(); };
     for (int i = 0; i < 100; i++) for (auto* n : {"hv_before", "hv_bend_before", "hv_bend_after", "hv_after"}) frame(n);
     check("frames without a player", true);
     std::printf(failed ? "FAILED\n" : "all passed\n");
     std::fflush(stdout);
-    TerminateProcess(GetCurrentProcess(), static_cast<UINT>(failed));  // the engine isn't made to be closed
+    TerminateProcess(GetCurrentProcess(), static_cast<UINT>(failed));
 }

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "mods.hpp"
 
 #include <algorithm>
@@ -46,14 +45,12 @@ namespace {
 constexpr float kGravity = 9.81f;
 constexpr Vec3 kUp{0, 1, 0};
 
-// ---- Making a mod ----
 using K = Mod::Kind;
 constexpr int kFreezeGroup = 7001, kTagGroup = 7002;
 Mod toggle(char const* n, Need need, void (*tick)(Frame&), void (*off)() = nullptr, void (*on)() = nullptr, int group = 0) {
     return {n, K::Toggle, need, tick, on, off, group, nullptr, {}, false};
 }
 
-// ---- Choices ----
 int flySpeed = 1, boost = 1, armLength = 1, turnSpeed = 1;
 int platSize = 1, platShape = 0, platColor = 0, buildColor = 0, drawSize = 1;
 constexpr float kFlySpeeds[]{5, 10, 20, 35};
@@ -61,7 +58,7 @@ constexpr float kBoosts[][2]{{7.5f, 1.15f}, {8.5f, 1.3f}, {11, 1.6f}, {16, 2.2f}
 constexpr float kArms[]{1.1f, 1.2f, 1.35f, 1.6f};
 bool predictions = false, picoHands = false;
 int predictionAmount = 1;
-constexpr float kPredictions[]{0.0125f, 0.025f, 0.05f, 0.1f};  // seconds ahead, twice ii's amounts
+constexpr float kPredictions[]{0.0125f, 0.025f, 0.05f, 0.1f};
 constexpr float kTurnSpeeds[]{60, 120, 200};
 constexpr Vec3 kPlatSizes[]{{0.025f, 0.15f, 0.2f}, {0.025f, 0.3f, 0.4f}, {0.025f, 0.3f, 0.8f}, {0.025f, 1, 1}};
 std::vector<char const*> colorNames() {
@@ -69,10 +66,8 @@ std::vector<char const*> colorNames() {
 }
 float fly() { return kFlySpeeds[flySpeed]; }
 
-// ---- Objects made by mods ----
 Pool ice{40, 3}, leftovers{12, 5}, builds{150, 0}, drawing{250, 0}, shots{40, 5};
 
-// ---- Movement helpers ----
 void push(Frame& f, Vec3 accel) { f.vel = f.vel + accel * f.dt; }
 void glide(Frame& f, Vec3 direction, float speed) { f.pos = f.pos + direction * (speed * f.dt); f.vel = {}; }
 template <int Percent>
@@ -80,7 +75,7 @@ void gravity(Frame& f) { push(f, kUp * (kGravity * (1 - Percent / 100.0f))); }
 
 float oldView, oldLod, oldTexture, oldSmoothing;
 bool speedBoost, gripBoost, uncapped, alwaysMax, noJumps, slideControl, slippery, grippy;
-std::vector<std::pair<Tune, float>> changed;  // what to put back after the game has moved you
+std::vector<std::pair<Tune, float>> changed;
 void change(Tune t, float value) {
     changed.emplace_back(t, game::tune(t));
     game::setTune(t, value);
@@ -88,11 +83,10 @@ void change(Tune t, float value) {
 template <float* Old, Quality Q, int Value> void lowerQuality() { *Old = game::quality(Q); game::setQuality(Q, Value); }
 template <float* Old, Quality Q> void restoreQuality() { game::setQuality(Q, *Old); }
 
-// ---- Refresh rate ----
 int hz = 0;
-constexpr float kRates[]{0, 144, 120, 90, 80, 72, 60, 45, 30};  // 0 = the game's own
-float oldRate = 0;      // the screen's rate before it was changed
-bool holdBack = false;  // the screen runs faster than the chosen rate
+constexpr float kRates[]{0, 144, 120, 90, 80, 72, 60, 45, 30};
+float oldRate = 0;
+bool holdBack = false;
 double nextFrame = 0, framePeriod = 0;
 void applyRate(float want) {
     holdBack = false;
@@ -102,8 +96,6 @@ void applyRate(float want) {
         return;
     }
     if (oldRate == 0) oldRate = game::displayRate();
-    // Best screen rate: an exact multiple (so frames are evenly spaced), else the next one up,
-    // else the highest there is.
     float multiple = 0, above = 0, highest = 0;
     for (float r : game::displayRates()) {
         highest = std::max(highest, r);
@@ -120,8 +112,7 @@ void applyRate(float want) {
     framePeriod = 1 / static_cast<double>(want);
 }
 
-// ---- Platforms ----
-std::array<Object, 2> platforms, outlines;  // right, left
+std::array<Object, 2> platforms, outlines;
 bool platTrigger = false, platStay = false, platRainbow = false, platOutline = false, platLoose = false, platFalls = false;
 Shape platformShape() { return std::array{Shape::Cube, Shape::Ball, Shape::Column}[static_cast<size_t>(platShape)]; }
 Color platformColor() { return platRainbow ? rainbow(static_cast<float>(clock_) * 0.3f) : kColors[platColor]; }
@@ -130,7 +121,6 @@ Vec3 platformSize() {
     float s = std::array{0.2f, 0.333f, 0.5f, 0.9f}[static_cast<size_t>(platSize)];
     return {s, s, s};
 }
-// Just past the palm, so the hand doesn't start inside it.
 Vec3 palm(Pose hand, float thickness, bool left) {
     float d = 0.025f + thickness / 2;
     return hand.pos + rotate(hand.rot, {left ? d : -d, 0, 0});
@@ -148,14 +138,13 @@ void platform(Frame& f, bool left) {
         outlines[left].destroy();
         return;
     }
-    if (p.alive()) {  // stays where it was placed
+    if (p.alive()) {
         if (platRainbow) p.setColor(platformColor());
         return;
     }
     Pose hand = left ? f.left : f.right;
     p = Object::shape(platformShape(), platformSize(), platformColor(), true);
     Pose at{palm(hand, platformSize().x, left), hand.rot};
-    // Flat under your hand, so there is nothing to hold on to
     if (platLoose) at = {hand.pos - kUp * (0.06f + platformSize().x / 2), yaw(yawOf(hand.rot)) * Quat{0, 0, menu::kHalf, menu::kHalf}};
     p.setPose(at);
     if (platOutline && platShape == 0) {
@@ -167,7 +156,6 @@ void platform(Frame& f, bool left) {
 }
 Object underfoot, bigFloor;
 
-// ---- Teleporting ----
 struct Spot { bool set = false; Vec3 pos; Object marker; };
 std::array<Spot, 3> spots;
 bool hasLast = false;
@@ -182,7 +170,7 @@ template <int I> void saveSpot(Frame& f) { spots[I].set = true; spots[I].pos = f
 template <int I> void goSpot(Frame& f) { if (spots[I].set) go(f, spots[I].pos); }
 std::deque<std::pair<Vec3, double>> history;
 struct Hook { bool on = false; Vec3 at; std::array<Object, 12> rope; };
-std::array<Hook, 2> hooks;  // right, left
+std::array<Hook, 2> hooks;
 template <bool Left> void grapple(Frame& f) {
     auto& h = hooks[Left];
     Pose hand = Left ? f.left : f.right;
@@ -206,7 +194,7 @@ template <bool Left> void grapple(Frame& f) {
 }
 template <bool Left> void dropHook() { for (auto& r : hooks[Left].rope) r.destroy(); hooks[Left].on = false; }
 
-}  // namespace
+}
 
 GunHand gunHand(Frame const& f) {
     bool left = menuSettings.gunLeft;
@@ -217,8 +205,6 @@ GunHand gunHand(Frame const& f) {
 
 namespace {
 
-// ---- Guns ----
-// Hold the right grip to aim and pull the right trigger to use it. The gun settings can change both.
 Vec3 dotPlace(Frame& f, Object& dot, Vec3 last, Vec3 to) {
     return menuSettings.smoothDot && dot.alive() ? last + (to - last) * std::min(1.0f, 12 * f.dt) : to;
 }
@@ -245,24 +231,15 @@ struct Gun {
 enum { kTagGun, kUntagGun, kExceptGun, kFlyGun, kTeleportGun, kStrikeGun, kPlatGun, kDrawGun, kPortalGun, kGuns };
 std::array<Gun, kGuns> guns;
 template <int I> void dropGun() { guns[I].dot.destroy(); }
-// Moves you so that your head ends up at `to`.
 void goHead(Frame& f, Vec3 to) { go(f, f.pos + (to - f.head.pos)); }
 
-bool noclipWanted = false;  // set again every frame by whichever mod wants it
+bool noclipWanted = false;
 
-// ---- Tagging others: whoever agreed, or everyone in the HYPERVIPER lobby ----
-// The host decides who is tagged, so for them it happens at once. Anyone else has to be tagged, goes to the
-// player, tags them like a touch does, and comes back.
 std::vector<std::pair<int, bool>> tagQueue;
 int auraRange = 1;
 float auraSize() { return std::array{2.0f, 4.0f, 8.0f}[static_cast<size_t>(auraRange)]; }
 Consent consent;
-#ifdef HV_FORCE_ALLOW_ALL_LOBBIES
-bool inClub() { return true; }
-#else
 bool inClub() { return isClubLobby(game::lobbyInfo(), game::roomName()); }
-#endif
-// Everything below takes the players from here
 std::vector<game::TagPlayer> agreedPlayers() {
     auto all = game::tagPlayers();
     if (!inClub()) std::erase_if(all, [](auto& p) { return !consent.agreed(p.who); });
@@ -292,7 +269,6 @@ void tickTags(Frame& f) {
         return f.time - v.since;
     };
     if (visit.self) {
-        // Into a tagged player's hand, until they tag you
         auto all = game::taggedAround();
         auto closest = std::min_element(all.begin(), all.end(), [&](auto& a, auto& b) {
             auto away = [&](auto& p) { return p.who == visit.who ? -1.0f : length(p.at - f.head.pos); };
@@ -317,12 +293,10 @@ void tickTags(Frame& f) {
         if (!on || !game::amTagged().value_or(false) || all.empty()) tagQueue.clear();
         else if (p == all.end() || p->tagged) tagQueue.erase(tagQueue.begin());
         else {
-            // Half a meter from them, on the side you came from
             Vec3 back = (visit.away ? visit.home : f.pos) - p->at;
             back.y = 0;
             back = length(back) > 0.01f ? normalized(back) : Vec3{0, 0, 1};
             double there = stay(who, p->at + back * 0.5f);
-            // The host has to see you there first. One more try, then the next player.
             if (there > 0.4 + 0.5 * visit.touches && visit.touches < 2) visit.touches++, game::touchTag(who);
             if (there > 1.5) tagQueue.erase(tagQueue.begin());
             return;
@@ -345,7 +319,6 @@ void queueTags(std::vector<game::TagPlayer> const& who, bool on) {
         if (one) break;
     }
 }
-// Nearest to you first
 std::vector<game::TagPlayer> tagTargets(Frame& f, bool tagged) {
     auto all = agreedPlayers();
     std::erase_if(all, [&](auto& p) { return p.tagged != tagged; });
@@ -413,7 +386,7 @@ void enderPearl(Frame& f) {
 
 struct Portal { bool set = false; Vec3 at; std::array<Object, 14> ring; };
 std::array<Portal, 2> portals;
-bool insidePortal = false;  // you have to step out before one works again
+bool insidePortal = false;
 void portalGun(Frame& f) {
     auto at = guns[kPortalGun].aim(f);
     bool left = guns[kPortalGun].otherClicked;
@@ -426,7 +399,6 @@ void portalGun(Frame& f) {
     }
     for (auto& p : portals) {
         if (!p.set) continue;
-        // Turned to face you, so it looks like a ring from anywhere
         Pose center{p.at, lookAlong(p.at - f.head.pos)};
         for (size_t i = 0; i < p.ring.size(); i++) {
             float a = static_cast<float>(i) * 2 * kPi / static_cast<float>(p.ring.size()) + static_cast<float>(clock_);
@@ -448,7 +420,7 @@ void dropPortals() {
     for (auto& p : portals) { p.set = false; for (auto& o : p.ring) o.destroy(); }
 }
 
-Vec3 wall;                  // points into the last wall you touched
+Vec3 wall;
 void wallWalk(Frame& f) {
     bool holding = false;
     for (bool left : {true, false}) {
@@ -463,9 +435,7 @@ void wallWalk(Frame& f) {
 
 Vec3 torso(Frame& f) { return f.head.pos - kUp * 0.35f; }
 
-// ---- Touching surfaces ----
-struct Contact { bool now[2]{}, before[2]{}; Vec3 normal[2]{kUp, kUp}; double at = -1; } contacts;  // right, left
-// What each hand touches in this frame and touched in the last, and which way that surface faces.
+struct Contact { bool now[2]{}, before[2]{}; Vec3 normal[2]{kUp, kUp}; double at = -1; } contacts;
 Contact& contact(Frame& f) {
     auto& c = contacts;
     if (c.at == f.time) return c;
@@ -482,7 +452,6 @@ Contact& contact(Frame& f) {
     return c;
 }
 
-// Moves you a little further each time a hand pushes off, without changing your speed.
 int pullPower = 0;
 constexpr float kPulls[]{0.05f, 0.1f, 0.2f, 0.4f};
 void pull(Frame& f) {
@@ -492,7 +461,6 @@ void pull(Frame& f) {
         Vec3 speed{f.vel.x, 0, f.vel.z}, along = normalized(speed - c.normal[left] * dot(speed, c.normal[left]));
         float fastest = game::has(Need::Jump) ? std::max(game::tune(Tune::MaxJumpSpeed), 1.0f) : 6.5f;
         float step = length(speed) / fastest * kPulls[pullPower] * 5;
-        // Not into a wall
         if (auto hit = game::raycast(f.head.pos, along, step + 0.3f)) step = std::max(0.0f, length(*hit - f.head.pos) - 0.3f);
         f.pos = f.pos + along * step;
     }
@@ -526,7 +494,7 @@ void stickyDrive(Frame& f) {
     if (length(way) < 0.1f) return;
     Vec3 step = way * (fly() * f.dt);
     f.vel = {};
-    if (game::raycast(f.head.pos, normalized(step), length(step) + 0.3f)) return;  // a wall
+    if (game::raycast(f.head.pos, normalized(step), length(step) + 0.3f)) return;
     if (auto ground = game::raycast(f.head.pos + step, kUp * -1, 50)) f.pos = f.pos + (*ground + kUp * 0.75f - f.head.pos);
 }
 
@@ -586,10 +554,8 @@ void dropPlatform(Frame& f) {
     dropped.add(std::move(o));
 }
 
-// ---- Moving your hands ----
-// Changes where the game thinks your hands are, just before it moves you. Put back straight after.
 struct Hands {
-    Vec3 at[2], speed[2];  // right, left. The speed is compared to your head.
+    Vec3 at[2], speed[2];
     Pose head;
     game::Input in;
     double time;
@@ -602,7 +568,6 @@ struct { bool on[2]{}; Vec3 at[2], vel[2]; } thrown, flicked, frozen;
 template <HandStep Run> void handsOn() { thrown = {}; flicked = {}; frozen = {}; handSteps.push_back(Run); }
 template <HandStep Run> void handsOff() { std::erase(handSteps, Run); }
 template <HandStep Run> Mod handMod(char const* name, int group = 0) {
-    // The tick does nothing: the work is done before the game moves you
     return toggle(name, Need::Hands, nullptr, handsOff<Run>, handsOn<Run>, group);
 }
 float turned(Hands& h, double speed) { return static_cast<float>(std::fmod(h.time * speed, 2 * static_cast<double>(kPi))); }
@@ -642,7 +607,7 @@ template <bool Both> void climb(Hands& h) {
 }
 void flickJump(Hands& h) { if (h.in.a) h.at[0] = h.at[0] - kUp * 1.5f; }
 void flipHands(Hands& h) { std::swap(h.at[0], h.at[1]); }
-template <bool Left> void freezeHand(Hands& h) {  // stays where it was compared to your head
+template <bool Left> void freezeHand(Hands& h) {
     if (!frozen.on[Left]) { frozen.on[Left] = true; frozen.at[Left] = h.at[Left] - h.head.pos; }
     h.at[Left] = h.head.pos + frozen.at[Left];
 }
@@ -655,7 +620,7 @@ void throwHands(Hands& h) {
         h.at[left] = thrown.at[left];
     }
 }
-void flickHands(Hands& h) {  // like a controller that lost tracking: it flies on the way it was going
+void flickHands(Hands& h) {
     for (bool left : {false, true}) {
         if (!(left ? h.in.x : h.in.a)) { flicked.on[left] = false; continue; }
         if (!flicked.on[left]) { flicked.on[left] = true; flicked.at[left] = h.at[left] - h.head.pos; flicked.vel[left] = h.speed[left]; }
@@ -675,7 +640,6 @@ void extenders(Frame& f) {
     game::setArmLength(1 + (kArms[armLength] - 1) * extended);
 }
 
-// Where you'd land if you let go now
 std::array<Object, 24> path;
 void trajectory(Frame& f) {
     Vec3 at = f.head.pos - kUp * 0.4f, v = f.vel;
@@ -692,8 +656,6 @@ void trajectory(Frame& f) {
     }
 }
 
-// ---- Building ----
-// Pieces go in front of you, facing the way you look, with their base at chest height minus a metre.
 struct Site { Pose at; Color color; };
 Site site(Frame& f, float ahead) {
     Vec3 d = flat(forward(f.head.rot));
@@ -713,7 +675,6 @@ void draw(Frame& f, Color c) {
     drawing.add(std::move(o));
 }
 
-// ---- Effects ----
 bool rainbowTrails = false;
 float seconds() { return static_cast<float>(clock_); }
 Effects effects;
@@ -721,7 +682,6 @@ template <Effects::Kind K> Mod effect() {
     return toggle(Effects::kNames[K], Need::None, [](Frame& f) { effects.tick(K, {f.head, f.left, f.right}, rainbowTrails); }, [] { effects.stop(K); });
 }
 
-// ---- HUD ----
 Object hudText;
 bool hudSpeed, hudHeight, hudFps, hudClock, hudLobby, hudTravel, hudCompass, hudTimer, hudCoords, hudPlaytime,
     hudFrames, hudFrameTime, hudAverage, hudMemory, hudAngle, hudName, hudNameLength, hudColor, hudGravity, hudTimeScale, hudBeat, hudPing;
@@ -749,10 +709,9 @@ void hud(Frame& f) {
     int lines = hudSpeed + hudHeight + hudFps + hudClock + hudLobby + hudTravel + hudCompass + hudTimer + hudCoords + hudPlaytime +
                 hudFrames + hudFrameTime + hudAverage + hudMemory + hudAngle + hudName + hudNameLength + hudColor + hudGravity + hudTimeScale + hudBeat + hudPing;
     if (!lines) { hudText.destroy(); return; }
-    float height = std::max(0.06f, 0.022f * static_cast<float>(lines));  // grows, so the text stays readable
+    float height = std::max(0.06f, 0.022f * static_cast<float>(lines));
     if (!hudText.alive() || lines != shown) { hudText.destroy(); hudText = Object::text({0.3f, height}, {1, 0.75f, 0.49f}); ready.last = -1; }
     shown = lines;
-    // Floats above the right wrist, facing you
     Vec3 at = f.right.pos + kUp * (0.06f + height / 2);
     hudText.setPose({at, lookAlong(at - f.head.pos)});
     if (!ready(0.2)) return;
@@ -804,8 +763,6 @@ void hud(Frame& f) {
     hudText.setText(s);
 }
 
-// ---- Enabled mods on screen ----
-// Like ii's list: top left of your view, longest name first.
 Object listText;
 std::string listShown;
 void enabledList(Frame& f) {
@@ -839,7 +796,6 @@ void enabledList(Frame& f) {
     listText.setPose(f.head * Pose{{-0.32f + kWidth / 2, 0.24f - height / 2, 0.8f}, kNoTurn});
 }
 
-// ---- The list ----
 Mod action(char const* n, Need need, void (*run)(Frame&)) { return {n, K::Action, need, run, nullptr, nullptr, 0, nullptr, {}, false}; }
 Mod choice(char const* n, int* v, std::vector<char const*> o, Need need = Need::None, void (*run)(Frame&) = nullptr) {
     return {n, K::Choice, need, run, nullptr, nullptr, 0, v, std::move(o), false};
@@ -850,7 +806,7 @@ template <bool* Flag> Mod flag(char const* n, Need need = Need::None, int group 
 template <bool MenuSettings::* M> Mod flag(char const* n, Need need = Need::None, int group = 0) {
     return toggle(n, need, nullptr, clearFlagM<M>, setFlagM<M>, group);
 }
-enum Group { kNoGroup, kGravityGroup, kTime, kSlide, kRain, kFog, kSound, kTurn, kHands, kCap, kCase, kScale, kStretch, kAutoHands };
+enum Group { kNoGroup, kGravityGroup, kTime, kSlide, kRain, kFog, kSound, kTurn, kHands, kCap, kCase, kScale, kStretch, kAutoHands, kMenuKind };
 
 std::vector<Category> build() {
     std::vector<Category> all;
@@ -945,7 +901,7 @@ std::vector<Category> build() {
         }),
         toggle("Strafe", Need::Move, [](Frame& f) {
             Vec3 d = flat(forward(f.head.rot)) * length({f.vel.x, 0, f.vel.z});
-            if (length(d) > 0) f.vel = {d.x, f.vel.y, d.z};  // nothing to follow when you look straight up
+            if (length(d) > 0) f.vel = {d.x, f.vel.y, d.z};
         }),
         toggle("Bunny Hop", Need::Touch, [](Frame& f) {
             static Every ready;
@@ -972,7 +928,7 @@ std::vector<Category> build() {
             if (both && !was) f.vel = f.vel + forward(f.head.rot) * 12 + kUp * 5;
             was = both;
         }),
-        toggle("Cruise Assist", Need::Touch, [](Frame& f) {  // in the air, you don't lose the speed you had
+        toggle("Cruise Assist", Need::Touch, [](Frame& f) {
             static float best = 0;
             float now = length({f.vel.x, 0, f.vel.z});
             if (game::touching(true) || game::touching(false)) { best = std::min(now, 20.0f); return; }
@@ -982,7 +938,7 @@ std::vector<Category> build() {
         toggle("Side Glide [LS]", Need::Move, [](Frame& f) {
             if (std::fabs(f.in.leftStick.x) > 0.3f) push(f, flat(right(f.head.rot)) * (f.in.leftStick.x * 15));
         }),
-        toggle("Hop Assist", Need::Touch, [](Frame& f) {  // a little extra height when you push off
+        toggle("Hop Assist", Need::Touch, [](Frame& f) {
             static bool was = false;
             bool now = game::touching(true) || game::touching(false);
             if (was && !now && f.vel.y > 1) f.vel.y = std::min(f.vel.y * 1.3f, std::max(f.vel.y, 12.0f));
@@ -1025,7 +981,7 @@ std::vector<Category> build() {
         g("Gravity to Right Hand", [](Frame& f) { push(f, kUp * kGravity + normalized(f.right.pos - f.head.pos) * kGravity); }),
         g("Pulsing Gravity", [](Frame& f) { push(f, kUp * (kGravity * (1 + std::sin(seconds() * 2)))); }),
         toggle("Feather Falling", Need::Move, [](Frame& f) { f.vel.y = std::max(f.vel.y, -2.5f); }),
-        toggle("Gentle Landing", Need::Raycast, [](Frame& f) {  // slows you just before the ground
+        toggle("Gentle Landing", Need::Raycast, [](Frame& f) {
             if (f.vel.y < -3 && game::raycast(f.head.pos, kUp * -1, 1 - f.vel.y * 0.3f)) f.vel.y = -3;
         }),
         toggle("Float [Hold RT]", Need::Move, [](Frame& f) { if (f.in.rightTrigger > 0.5f) push(f, kUp * kGravity); }),
@@ -1186,7 +1142,6 @@ std::vector<Category> build() {
 
     all.push_back(projectileCategory());
 
-    // Only what changes you, or the rules of a lobby that you host
     Mod tagged = action("Tag Status", Need::Tagging, [](Frame&) {});
     tagged.note = []() -> char const* {
         auto on = game::amTagged();
@@ -1198,7 +1153,6 @@ std::vector<Category> build() {
         action("Tag Self", Need::Tagging, [](Frame&) { tagSelf(); }),
         action("Untag Self", Need::Tagging, [](Frame&) { game::tagMe(false); }),
         toggle("Anti Tag", Need::Tagging, [](Frame&) {
-            // The game tells the whole lobby each time, and may pick you again
             static Every ready;
             if (game::tagState() == game::TagState::Tagged && ready(1)) game::tagMe(false);
         }),
@@ -1354,8 +1308,9 @@ std::vector<Category> build() {
 
     all.push_back({"Menu Settings", {
         action("Turn Everything Off", Need::None, [](Frame&) { turnAllOff(); }),
-        flag<&MenuSettings::imgui>("ImGui Menu", Need::Panel),
-        choice("Theme", &menuSettings.theme, {"HyperViper", "ii Orange", "Midnight", "Ocean", "Forest", "Bubblegum", "Blood", "Grape", "Hacker"}),
+        flag<&MenuSettings::imgui>("ImGui Menu", Need::Panel, kMenuKind),
+        flag<&MenuSettings::watch>("Watch Menu", Need::Panel, kMenuKind),
+        choice("Theme", &menuSettings.theme, {"HyperViper", "ii Orange", "Midnight", "Ocean", "Forest", "Bubblegum", "Blood", "Grape", "Hacker", "Jarvis"}),
         flag<&MenuSettings::rainbow>("Rainbow Menu"),
         choice("Menu Size", &menuSettings.size, {"Small", "Normal", "Big"}),
         choice("Click Sound", &menuSettings.sound, {"Creamy", "Click", "Can"}),
@@ -1399,8 +1354,6 @@ void setRunning(Mod& m, bool on) {
     if (on ? m.on : m.off) (on ? m.on : m.off)();
 }
 
-// ---- Saving ----
-// One line per item, by name, so the file still works after mods are added or moved.
 std::string savePath, guardPath;
 bool guardWanted = false;
 double guardUntil = 0;
@@ -1425,13 +1378,12 @@ void save() {
         if (!pickedProjectile().empty()) out << kPicked << '\t' << pickedProjectile() << '\n';
         if (!out.flush()) { LOGE("couldn't save settings"); return; }
     }
-    // Replaced in one step, so closing the game midway can't leave half a file.
     std::error_code error;
     std::filesystem::rename(temp, savePath, error);
     if (error) LOGE("couldn't save settings");
 }
 
-}  // namespace
+}
 
 void saveMods() { save(); }
 
@@ -1439,14 +1391,13 @@ double frameWait(double now) {
     if (!holdBack) return 0;
     double period = framePeriod;
     nextFrame += period;
-    if (nextFrame < now - period || nextFrame > now + period) nextFrame = now;  // just started, or fell behind
+    if (nextFrame < now - period || nextFrame > now + period) nextFrame = now;
     return std::max(0.0, nextFrame - now);
 }
 
 void changeMovement(bool rightGrab) {
     restoreMovement();
     if (speedBoost || (gripBoost && rightGrab) || uncapped || alwaysMax || noJumps) {
-        // Never slower than the game's own speed, which goes up when you're tagged
         float most = game::tune(Tune::MaxJumpSpeed), multiplier = game::tune(Tune::JumpMultiplier);
         if (speedBoost || (gripBoost && rightGrab)) {
             most = std::max(most, kBoosts[boost][0]);
@@ -1460,7 +1411,6 @@ void changeMovement(bool rightGrab) {
     }
     if (slideControl) change(Tune::SlideControl, 1);
     if (slippery) game::slipThisFrame();
-    // A surface counts as slippery if it's above both of these, and nothing is above 1
     if (grippy) { change(Tune::SlideFactor, 1); change(Tune::IceThreshold, 1); }
 }
 void restoreMovement() {
@@ -1478,7 +1428,7 @@ TrackedHand trackedHands[2];
 void predictHands(double now, game::Input const& in) {
     static double before = -1;
     float dt = static_cast<float>(now - before);
-    bool fresh = before < 0 || dt > 0.2f;  // just switched on, or the game paused
+    bool fresh = before < 0 || dt > 0.2f;
     before = now;
     auto head = game::head();
     if (!head || dt <= 0) return;
@@ -1489,12 +1439,10 @@ void predictHands(double now, game::Input const& in) {
         auto at = game::controller(left);
         if (!at) continue;
         auto& h = trackedHands[left];
-        Vec3 reach = *at - head->pos;  // from the head, so flying or falling doesn't count
+        Vec3 reach = *at - head->pos;
         if (fresh) h.velocity = {};
         else h.velocity = h.velocity + ((reach - h.last) * (1 / dt) - h.velocity) * std::min(1.0f, dt / (picoHands ? 0.07f : 0.04f));
         h.last = reach;
-        // Pico 4 Physics is an imitation: Pico's tracking is known for hands that lead a swing and
-        // glide past the point where you stop. The slower average above gives that glide.
         Vec3 ahead = h.velocity * (picoHands ? 0.035f : predictions ? kPredictions[predictionAmount] : 0);
         if (float n = length(ahead); n > 1) ahead = ahead * (1 / n);
         found[left] = true;
@@ -1529,8 +1477,6 @@ void press(Mod& m, Frame& f) {
     clock_ = f.time;
     if (m.kind == Mod::Choice) *m.value = (*m.value + 1) % static_cast<int>(m.options.size());
     if (m.kind == Mod::Toggle) {
-        // Switch off the rest of the group first, so what they changed is restored before
-        // this one records the original values.
         if (!m.enabled && m.group)
             for (auto& c : categories())
                 for (auto& other : c.mods)
@@ -1540,7 +1486,7 @@ void press(Mod& m, Frame& f) {
     } else if (m.tick) {
         m.tick(f);
     }
-    save();  // also after an action, because Reset Rig switches mods off
+    save();
 }
 
 void pauseMods() {
@@ -1561,7 +1507,7 @@ void pauseMods() {
 void resumeMods() {
     if (guardWanted) {
         std::ofstream guard(guardPath);
-        guardUntil = -1;  // the time is set on the first frame
+        guardUntil = -1;
         guardWanted = false;
     }
     for (auto& c : categories())
@@ -1582,8 +1528,6 @@ void turnAllOff() {
 void loadMods(std::string const& path, std::string const& oldPath) {
     savePath = path;
     guardPath = path + ".starting";
-    // Still there from last time means the game closed within seconds of switching mods on.
-    // One of them may be crashing it, so keep the settings but leave the mods off.
     bool crashed = std::ifstream(guardPath).good();
     bool renamed = !std::ifstream(path).good();
     std::ifstream in(renamed ? oldPath : path, std::ios::binary);
@@ -1594,7 +1538,7 @@ void loadMods(std::string const& path, std::string const& oldPath) {
         std::string name = line.substr(0, tab), value = line.substr(tab + 1);
         if (name == kBotCode) bot::setCode(value);
         if (name == kPicked) pickProjectile(value);
-        if (renamed && name == "Theme") continue;  // start on the new main theme
+        if (renamed && name == "Theme") continue;
         for (auto& c : categories())
             for (auto& m : c.mods) {
                 if (m.name != name) continue;
@@ -1618,7 +1562,7 @@ void tickMods(Frame& f) {
     clock_ = f.time;
     static Vec3 before = f.pos;
     float step = length(f.pos - before);
-    if (step < 5) travelled += step;  // ignore teleports
+    if (step < 5) travelled += step;
     before = f.pos;
     fps += (1 / f.dt - fps) * 0.05f;
     if (session.start < 0) session.start = f.time;

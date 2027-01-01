@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 package com.hyperviper.launcher;
 
 import java.io.ByteArrayInputStream;
@@ -33,15 +32,12 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/** Finds updates online or on the home network, checks them and installs them. No Android classes, so it can be tested on a PC. */
 final class Updater {
     static final int HTTP_PORT = 47800, FIND_PORT = 47801;
     static final String LIB = "libhyperviper-menu.so";
-    /** The only files ever taken out of an update. They run as root, so nothing else gets in. */
     private static final Set<String> WANTED = new HashSet<>(Arrays.asList(LIB, "run.sh", "load.js", "LICENSE"));
     private static final int MAX_ZIP = 64 << 20, MAX_FILE = 64 << 20;
 
-    /** One line: version, build time, zip size, zip hash. The PC signs exactly this line. */
     static final class Build {
         final String line, version, sha256;
         final long built;
@@ -63,13 +59,13 @@ final class Updater {
     }
 
     static final class Answer {
-        String error = "";  // why the newest code didn't compile; `build` is then the last good one
+        String error = "";
         Build build;
-        byte[] zip;  // already here if it came from online
+        byte[] zip;
     }
 
     private final PublicKey key;
-    private final File folder;  // holds the menu's files and "installed", the installed Build's line
+    private final File folder;
 
     Updater(PublicKey key, File folder) {
         this.key = key;
@@ -84,7 +80,6 @@ final class Updater {
         }
     }
 
-    /** Asks the whole Wi-Fi network for HyperViper Server. Returns "address:port", or null if nobody answers. */
     static String find(int port, int waitMs) throws IOException {
         byte[] question = "HYPERVIPER?".getBytes(StandardCharsets.US_ASCII);
         try (DatagramSocket socket = new DatagramSocket()) {
@@ -99,12 +94,11 @@ final class Updater {
             for (int round = 0; ; round++) {
                 long left = (end - System.nanoTime()) / 1_000_000L;
                 if (left <= 0) return null;
-                if (round % 2 == 0)  // Wi-Fi drops broadcasts now and then, so keep asking
+                if (round % 2 == 0)
                     for (InetAddress t : targets)
                         try {
                             socket.send(new DatagramPacket(question, question.length, t, port));
                         } catch (IOException ignored) {
-                            // this network card can't broadcast
                         }
                 socket.setSoTimeout((int) Math.min(left, 250));
                 DatagramPacket reply = new DatagramPacket(buffer, buffer.length);
@@ -120,13 +114,11 @@ final class Updater {
         }
     }
 
-    /** Some systems report an IPv4 sender as an IPv6 address with the IPv4 one in its last four bytes. */
     private static String ipv4(InetAddress a) throws IOException {
         byte[] b = a.getAddress();
         return InetAddress.getByAddress(Arrays.copyOfRange(b, b.length - 4, b.length)).getHostAddress();
     }
 
-    /** Asks the PC for its newest build, waiting while it compiles. */
     Answer ask(String pc, Runnable compiling) throws Exception {
         long end = System.nanoTime() + 180_000_000_000L;
         while (true) {
@@ -145,7 +137,6 @@ final class Updater {
         }
     }
 
-    /** Gets the published build: its line, its signature, then the zip, all in one file so they always match. */
     Answer online(String url) throws Exception {
         byte[] all = first(MAX_ZIP, 3000, current(url), url);
         int first = newline(all, 0), second = newline(all, first + 1);
@@ -156,26 +147,19 @@ final class Updater {
         return a;
     }
 
-    /**
-     * GitHub may serve a branch's files up to 5 minutes late, which would look like "no update". Its list of branches is
-     * never late, so this asks which commit is the newest and returns that commit's own address.
-     */
     static String current(String url) {
         Matcher m = Pattern.compile("(https://raw\\.githubusercontent\\.com/)([^/]+/[^/]+)/([^/]+)/(.+)").matcher(url);
         if (!m.matches()) return url;
         try {
             String list = new String(getUrl("https://github.com/" + m.group(2) + ".git/info/refs?service=git-upload-pack", 1 << 20),
                     StandardCharsets.UTF_8);
-            // Each line is a 4 digit length, the commit, then the name
             Matcher commit = Pattern.compile("[0-9a-f]{4}([0-9a-f]{40}) refs/heads/" + Pattern.quote(m.group(3)) + "\n").matcher(list);
             if (commit.find()) return m.group(1) + m.group(2) + "/" + commit.group(1) + "/" + m.group(4);
         } catch (IOException e) {
-            // the normal address still works, just a little late
         }
         return url;
     }
 
-    /** From the first address that works. Right after a build comes out, GitHub can say 404 for its new address for a while. */
     static byte[] first(int most, int waitMs, String... urls) throws Exception {
         IOException why = null;
         for (int round = 0; round < 2; round++) {
@@ -211,7 +195,6 @@ final class Updater {
         }
     }
 
-    /** True if `b` is newer than what's installed. An old signed build can't be replayed. */
     boolean isNew(Build b) {
         Build now = installed();
         return now == null || (b.built > now.built && !b.sha256.equals(now.sha256));
@@ -222,7 +205,6 @@ final class Updater {
         return get(pc, "/menu.zip", b.size);
     }
 
-    /** Checks the zip against its signed line, then swaps the files in. `b` must come from ask() or this app. */
     void install(Build b, byte[] zip) throws Exception {
         StringBuilder hash = new StringBuilder();
         for (byte x : MessageDigest.getInstance("SHA-256").digest(zip)) hash.append(String.format("%02x", x));
@@ -234,7 +216,6 @@ final class Updater {
         }
         if (!files.keySet().equals(WANTED)) throw new IOException("That update is missing files");
         Files.createDirectories(folder.toPath());
-        // Forget the version first: if this is cut short, the next check installs it again
         Files.deleteIfExists(new File(folder, "installed").toPath());
         for (Map.Entry<String, byte[]> f : files.entrySet()) replace(f.getKey(), f.getValue());
         replace("installed", b.line.getBytes(StandardCharsets.UTF_8));

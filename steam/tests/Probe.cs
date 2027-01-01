@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Something for engine.cpp to talk to
 using System;
 using System.Reflection.Emit;
 public struct V3 { public float x, y, z; }

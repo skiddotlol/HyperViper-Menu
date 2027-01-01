@@ -1,4 +1,3 @@
-"""Draws the ImGui Menu's triangles the way the headset would, from the files tests.cpp writes."""
 import struct, sys
 from multiprocessing import Pool
 from pathlib import Path

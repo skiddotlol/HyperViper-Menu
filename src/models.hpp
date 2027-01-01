@@ -1,16 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Made by scripts/sculpt.py with Blender. Don't edit it by hand.
 #pragma once
 #include <cstdint>
 #include <span>
 
-// Points are x y z, in steps of kModelStep metres. Slopes are x y z out of 127. Shares are out of 255.
 struct ModelData { std::span<int16_t const> at; std::span<int8_t const> slope; std::span<uint16_t const> triangles; };
-struct ThingData : ModelData { std::span<uint16_t const> looks; };  // runs of points: how many, then which look
-// Your body from the neck, with the arms held out. Soft is before the muscles have grown, and depth is how far down
-// in a groove a point is. Fat is Smooth Monkey's round body. What doesn't move with the chest or an upper arm moves with a forearm.
+struct ThingData : ModelData { std::span<uint16_t const> looks; };
 struct MuscleData : ModelData { std::span<int16_t const> softAt; std::span<int8_t const> softSlope; std::span<int16_t const> fatAt; std::span<int8_t const> fatSlope; std::span<uint8_t const> depth, chest, upper; };
-// Joints of the left arm in that pose: where each is, and the x, y and z axes of its bone
 struct Joint { float at[3], x[3], y[3], z[3]; };
 namespace models {
 inline constexpr float kModelStep = 1.0f / 26000;
@@ -7858,4 +7852,4 @@ inline constexpr uint8_t kMusclesUpper[]{
 inline constexpr MuscleData kMuscles{{kMusclesAt, kMusclesSlope, kMusclesTriangles}, kMusclesSoftAt, kMusclesSoftSlope, kMusclesFatAt, kMusclesFatSlope, kMusclesDepth, kMusclesChest, kMusclesUpper};
 inline constexpr Joint kUpperArm{{-0.129900f, -0.036000f, -0.010600f}, {-0.438772f, 0.866634f, -0.237560f}, {-0.889193f, -0.456878f, -0.024390f}, {-0.129669f, 0.200533f, 0.971070f}};
 inline constexpr Joint kForearm{{-0.491048f, -0.221637f, -0.020600f}, {0.442008f, -0.800839f, -0.404080f}, {-0.777410f, -0.566738f, 0.272830f}, {-0.447509f, 0.193540f, -0.873090f}};
-}  // namespace models
+}

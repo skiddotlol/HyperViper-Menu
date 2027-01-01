@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The mouse and the keyboard of the Steam version.
 #include "steam.hpp"
 
 namespace steam {
@@ -20,7 +18,7 @@ void aim(Pose& hand) {
     if (!desktop.flat || length(desktop.look) < 0.5f) return;
     Vec3 to = game::raycast(desktop.eye, desktop.look, 200).value_or(desktop.eye + desktop.look * 200.0f);
     constexpr float kHalf = 0.70710678f;
-    if (length(to - hand.pos) > 0.05f) hand.rot = lookAlong(to - hand.pos) * Quat{-kHalf, 0, 0, kHalf};  // see pointing()
+    if (length(to - hand.pos) > 0.05f) hand.rot = lookAlong(to - hand.pos) * Quat{-kHalf, 0, 0, kHalf};
 }
 void keyboardFly(Vec3& velocity, Pose const& head, float speed) {
     if (typing) { velocity = {}; return; }
@@ -29,4 +27,4 @@ void keyboardFly(Vec3& velocity, Pose const& head, float speed) {
     if (float l = length(way); l > 1) way = way * (1 / l);
     velocity = way * (speed * (desktop.keys & kFast ? 2.0f : 1.0f));
 }
-}  // namespace steam
+}

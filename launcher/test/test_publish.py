@@ -1,5 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Publishes to a stand-in for GitHub on this PC, then updates from it with the launcher's real code."""
 import functools, http.server, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
@@ -17,7 +15,7 @@ for name, data in publish.shared_files(ROOT):
     (src / name).parent.mkdir(parents=True, exist_ok=True)
     (src / name).write_bytes(data)
 builder = hv.Builder(src, lambda m: None)
-builder.compile = lambda: b"pretend library " + (src / "src/mods.cpp").read_bytes()[-40:]  # compiling is test_server.py's job
+builder.compile = lambda: b"pretend library " + (src / "src/mods.cpp").read_bytes()[-40:]
 (src / "build").mkdir()
 bare = work / "github.git"
 subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
@@ -95,7 +93,7 @@ mods = src / "src/mods.cpp"
 good = mods.read_bytes()
 time.sleep(1.1)
 mods.write_bytes(good + b"\n// changed\n")
-shutil.rmtree(src / "build/github-main", onexc=lambda f, p, e: (Path(p).chmod(0o700), f(p)))  # as if on a new PC
+shutil.rmtree(src / "build/github-main", onexc=lambda f, p, e: (Path(p).chmod(0o700), f(p)))
 check("a change", "is public" in send())
 update("installed")
 check("the launcher download is kept", git("show", "updates:HyperViper-Launcher.apk") == b"apk")
@@ -113,13 +111,12 @@ update("couldn't be read")
 (site / "update.bin").write_bytes(newer)
 update("installed")
 (site / "update.bin").write_bytes(whole)
-update("current")  # an older real build can't be put back
+update("current")
 
-# The Steam launcher goes along when it was ever built here, always with the headset's build number
 built = []
 
 
-def fake_steam(root, exe=None):  # the real one is steam/build.py
+def fake_steam(root, exe=None):
     folder = root / "build/steam"
     folder.mkdir(exist_ok=True)
     (folder / "HyperViper Steam Launcher.exe").write_bytes(exe or b"exe of " + builder.tried[:7].encode())
@@ -140,7 +137,7 @@ check("the Steam launcher is public with the same build number", one.startswith(
 check("and stays the same", "already" in send() and public() == one)
 plain = lambda: git("show", "updates:HyperViper-Steam-Launcher.exe")
 check("and there as a plain download", plain() == one.split(b"\n", 2)[2])
-real, publish.steam_order = publish.steam_order, lambda built: real(built + 60)  # a minute later
+real, publish.steam_order = publish.steam_order, lambda built: real(built + 60)
 mods.write_bytes(good + b"\n// only the menu\n")
 send()
 check("a change in the menu builds it again", public().endswith(b"\nexe of " + number()) and order() > first and number() != one[-7:])
@@ -151,7 +148,7 @@ code = src / "steam/launcher/Launcher.cs"
 code.write_bytes(code.read_bytes() + b"\n// only the launcher\n")
 send()
 check("a change in the Steam launcher gives both a new number", number() != before and public().endswith(b"\nexe of " + number()))
-update("installed")  # and the headset gets it too
+update("installed")
 publish.steam_order = lambda built: "1.5"
 mods.write_bytes(good + b"\n// an old clock\n")
 refused("an older Steam launcher", "newer than this one")

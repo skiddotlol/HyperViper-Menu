@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #ifdef HV_STEAM
 int hvLog(int bad, char const* format, ...) __attribute__((format(gnu_printf, 2, 3)));

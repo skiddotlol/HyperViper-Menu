@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "about.hpp"
 
 #include <algorithm>
@@ -13,7 +12,7 @@
 #include "visual.hpp"
 
 namespace {
-struct Text { char const *what, *how = nullptr; };  // without `how`, it says what every switch, action or choice does
+struct Text { char const *what, *how = nullptr; };
 
 constexpr char const* kSpam = "Hold right grip to keep playing it. Only you hear it.";
 constexpr char const* kNote = "Press it once for each note. Only you hear it.";
@@ -24,7 +23,6 @@ constexpr char const* kSpot = "Stand where you want to come back to and press it
 
 std::unordered_map<std::string_view, Text> const& texts() {
     static std::unordered_map<std::string_view, Text> const all{
-        // ---- Fly ----
         {"Fly [A]", {"Flies the way you look.", "Hold A to fly and let go to stop. Fly Speed sets how fast."}},
         {"Trigger Fly [RT]", {"Flies the way you look.", "Hold right trigger to fly. Fly Speed sets how fast."}},
 #ifdef HV_STEAM
@@ -50,7 +48,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Zero Gravity Slingshot Fly [A]", {"Speeds up the way you look, without gravity pulling you down.", "Hold A to speed up. Gravity is back when you let go."}},
         {"Fly Speed", {"How fast the fly mods, dashes and drive mods move you."}},
 
-        // ---- Bot ----
         {"Bot Status", {"Shows if your bot is there. The bot is your own second account in the Steam version of the game, with HyperViper on it.", "It updates by itself. Press it to look again."}},
         {"Type Bot Code", {"Pairs you with your bot, so it only listens to you. You do this once.", "Type the 4 letters from Bot Link in HyperViper Steam Launcher, then press Enter."}},
         {"Stop Bot", {"The bot stops and stands still."}},
@@ -66,7 +63,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Bot Race", {"The bot runs the way you recorded with Record Bot Race.", "Go to the start, switch it on and race it."}},
         {"Forget Bot Code", {"Unpairs you from the bot. It stops listening to you until you type a code again."}},
 
-        // ---- Speed ----
         {"Speed Boost", {"You jump faster and further when you push off.", "Switch it on and play normally. Boost Strength sets how much."}},
         {"Grip Speed Boost [RG]", {"Speed Boost only when you want it.", "Hold right grip while you push off. Boost Strength sets how much."}},
         {"Boost Strength", {"How strong Speed Boost and Grip Speed Boost are."}},
@@ -109,7 +105,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Timer Speed", {"The speed that Timer uses. 1x is normal."}},
         {"Freeze Movement", {"You can't move at all until you switch it off."}},
 
-        // ---- Rig ----
         {"Ghost [A]", {"Your monkey stays where it is while you walk away from it.", "Press A to leave your monkey behind and A again to get it back."}},
         {"Invisible [B]", {"Hides your monkey.", "Press B to disappear and B again to come back."}},
         {"Reset Rig", {"Puts your monkey back to normal and switches off everything in the Rig tab."}},
@@ -196,7 +191,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Freeze Rig Body", {"Your body stays in place while your head and hands move."}},
         {"Freeze Rig", {"Your monkey stays in one spot but still copies your moves."}},
 
-        // ---- Gravity ----
         {"Low Gravity", {"Less than half of normal gravity, for higher jumps."}},
         {"Moon Gravity", {"Gravity like on the Moon, for very high jumps."}},
         {"Mars Gravity", {"Gravity like on Mars."}},
@@ -212,7 +206,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Float [Hold RT]", {"Turns gravity off for you.", "Hold right trigger to float. Let go to fall."}},
         {"Slam Down [LT]", {"Pulls you down to the ground fast.", "Hold left trigger in the air."}},
 
-        // ---- Platforms ----
         {"Platforms [Grips]", {"Makes a platform under your hand that you can climb on. Only you see it.", "Hold left grip or right grip to make one. Let go and it disappears."}},
         {"Use Triggers Instead", {"Platforms use the triggers instead of the grips.", "Switch this on together with Platforms."}},
         {"Platforms Stay 5 Seconds", {"Platforms stay for 5 seconds after you let go.", "Switch this on together with Platforms."}},
@@ -229,7 +222,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Ice Trail [Grips]", {"Leaves a trail of ice behind your hand that you can climb. It lasts 3 seconds.", "Hold left grip or right grip and move that hand."}},
         {"Big Floor Below You", {"A huge floor under you that stays in one place.", "Switch it on where you want it. Switch it off to remove it."}},
 
-        // ---- Teleport ----
         {"Teleport Gun [RG + RT]", {"Takes you to the spot you aim at.", "Hold right grip to aim, then pull right trigger."}},
         {"Airstrike [RG + RT]", {"Takes you high above the spot you aim at and drops you on it.", "Hold right grip to aim, then pull right trigger."}},
         {"Ender Pearl [Throw with LG]", {"A pearl that takes you to where it lands.", "Hold left grip to hold the pearl, swing your left hand and let go to throw it."}},
@@ -253,7 +245,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Undo Last Teleport", {"Takes you back to where you were before your last teleport."}},
         {"Show Saved Spots", {"Shows a colored column at every spot you saved."}},
 
-        // ---- Build ----
         {"Spawn Cube", {"Puts a solid cube in front of you. Only you see what you build.", kBuild}},
         {"Spawn Ball", {"Puts a solid ball in front of you.", kBuild}},
         {"Spawn Column", {"Puts a tall column in front of you.", kBuild}},
@@ -275,7 +266,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Clear Builds", {"Removes everything you built."}},
         {"Clear Drawing", {"Removes everything you drew."}},
 
-        // ---- Effects ----
         {"Left Hand Trail", {"Your left hand leaves a trail of dots. Only you see it."}},
         {"Right Hand Trail", {"Your right hand leaves a trail of dots. Only you see it."}},
         {"Rainbow Trails", {"Hand trails change through all the colors.", "Switch this on together with a hand trail."}},
@@ -293,7 +283,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Jump Trajectory", {"Dots show where you will land.", "Switch it on and start moving. The dots end where you would land."}},
         {"Disco Floor", {"Colored tiles light up under you. Only you see them."}},
 
-        // ---- Visual ----
         {"Weight Monkey", {"A dumbbell floats in front of you. Every lift makes your monkey more muscular. Only you see it.", "Grab it with grip, lower your hand, then curl it up to your shoulder. Five lifts is the most. Switch it off to go back to normal."}},
         {"Workout Monkey", {"You start as a round, smooth monkey. The more you run, the slimmer you get, until you are normal and then muscular. Only you see it.", "Run and climb. It takes a few minutes. Switch it off to start over."}},
         {"No Limb Mode", {"Hides your own monkey and shows a ball on each hand. Only you see it."}},
@@ -317,7 +306,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Heartbeat Overlay", {"A little beat above your right wrist that shows the game is running."}},
         {"Ping Overlay", {"Shows how long the server takes to answer you, in milliseconds."}},
 
-        // ---- World ----
         {"Morning", {"Makes it morning, only for you."}},
         {"Day", {"Makes it day, only for you."}},
         {"Evening", {"Makes it evening, only for you."}},
@@ -336,7 +324,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Rainbow Fog", {"Fills the map with fog that changes color, only for you."}},
         {"Fullbright", {"Lights everything up, so dark places are easy to see."}},
 
-        // ---- Movement ----
         {"Pico 4 Physics", {"Your hands lead a swing and glide past where you stop, like on a Pico 4.", "Switch it on and move normally. It replaces Predictions."}},
         {"Predictions", {"Moves your hands a little ahead of your real ones, so pushes are stronger.", "Switch it on and move normally. Prediction Amount sets how far."}},
         {"Prediction Amount", {"How far ahead Predictions moves your hands."}},
@@ -376,7 +363,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Freeze Player in Menu", {"You stay still while the menu is open, also in mid air."}},
         {"Rumble", {"Both controllers keep vibrating."}},
 
-        // ---- Sound ----
         {"Bass Sound Spam [RG]", {"Plays a bass drum over and over.", kSpam}},
         {"Metal Sound Spam [RG]", {"Plays a metal hit over and over.", kSpam}},
         {"Wolf Sound Spam [RG]", {"Plays a wolf over and over.", kSpam}},
@@ -422,13 +408,11 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Piano E", {"Plays an E.", kNote}},
         {"Piano High F", {"Plays a high F.", kNote}},
 
-        // ---- Microphone ----
         {"Mute Microphone", {"Nobody can hear you. MIC OFF stays in view so you don't forget. Works in every lobby."}},
         {"VRChat Mic Indicators [B]", {"Shows whether your microphone is on, and gives you a mute button.", "Press B to mute or unmute."}},
         {"Microphone Feedback", {"You hear your own voice, as others hear it."}},
         {"Reload Microphone", {"Restarts your microphone. Try it if nobody can hear you."}},
 
-        // ---- Info Display ----
         {"Speed", {"Shows how fast you are moving.", kWrist}},
         {"Height", {"Shows how high up you are.", kWrist}},
         {"FPS", {"Shows how many frames per second you get.", kWrist}},
@@ -446,7 +430,6 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Angle Overlay", {"Shows which way your head is turned and tilted, in degrees.", kWrist}},
         {"Reset Distance", {"Sets Distance Travelled back to zero."}},
 
-        // ---- Performance ----
         {"Hz", {"How many frames per second the game runs at. More is smoother, less saves battery."}},
         {"Low Detail Models", {"Uses simpler models, so the game runs faster."}},
         {"Potato Textures", {"Makes textures blurry, so the game runs faster."}},
@@ -455,9 +438,9 @@ std::unordered_map<std::string_view, Text> const& texts() {
         {"Mute Game", {"Turns off all of the game's sound."}},
         {"Half Volume", {"Makes the game half as loud."}},
 
-        // ---- Menu Settings ----
         {"Turn Everything Off", {"Switches off every mod at once. Your menu settings stay as they are."}},
         {"ImGui Menu", {"Turns the menu into a window that floats in front of you.", "Press the menu button to open or close it. Point and pull the trigger to click, hold grip to move it."}},
+        {"Watch Menu", {"Puts a watch on your left wrist that opens a see-through screen with every mod.", "Tap the watch with your right hand to open or close it. Press the buttons with your finger. Hold grip next to the screen to move it."}},
         {"Theme", {"The colors of the menu."}},
         {"Rainbow Menu", {"The menu changes through all the colors."}},
         {"Menu Size", {"How big the menu is."}},
@@ -535,7 +518,6 @@ std::string usual(Mod const& m) {
     return s + ".";
 }
 
-// Letter widths of Liberation Sans, the font of the game's own text, from space to ~, in thousandths of its height.
 constexpr std::array<short, 95> kWidths{
     278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
     556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
@@ -550,7 +532,7 @@ float widthOf(std::string_view s, bool capitals) {
     }
     return sum;
 }
-}  // namespace
+}
 
 About aboutMod(Mod const& mod) {
     auto found = texts().find(mod.name);
@@ -592,7 +574,6 @@ std::string aboutPage(Mod const& mod, Color c, bool capitals, int& lines) {
     std::snprintf(heading, sizeof heading, "<color=#%02X%02X%02X>", byte(c.r), byte(c.g), byte(c.b));
     lines = 0;
     auto add = [&](std::string const& part, char const* before = "", char const* after = "") {
-        // A line is 1.15 letters high. A little is left over, so the game never has to shrink it.
         for (auto& l : wrapped(part, menu::kAboutWidth / (menu::kAboutLine / 1.15f) * 0.95f, capitals))
             text += (lines++ ? "\n" : "") + (before + l) + after;
     };

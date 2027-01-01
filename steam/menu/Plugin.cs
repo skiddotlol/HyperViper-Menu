@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// HyperViper Menu for the Steam version of Gorilla Tag. The menu is the headset's own code (src/), built as a Windows
-// file that lies next to this one. This loads it, runs it with the game and gives it a mouse, a keyboard and a screen.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,7 +13,6 @@ using UnityEngine;
 
 namespace HyperViper.Menu
 {
-    // The same as in src/steam.hpp
     [StructLayout(LayoutKind.Sequential)]
     struct Desktop
     {
@@ -41,7 +37,7 @@ namespace HyperViper.Menu
         [UnmanagedFunctionPointer(C)] public delegate void ScreenCall(out ScreenMenu menu);
         public static StartCall Start; public static InputCall Input; public static Call Before, After, BendBefore, BendAfter;
         public static RigCall RigBefore, RigAfter; public static LettersCall Letters; public static ScreenCall Screen;
-        static Log log; static LoadAssembly load;  // kept, because the menu keeps calling them
+        static Log log; static LoadAssembly load;
         public static Func<object, IntPtr> Address;
 
         static T Find<T>(IntPtr library, string name) where T : Delegate
@@ -57,7 +53,6 @@ namespace HyperViper.Menu
             Start = Find<StartCall>(l, "hv_start"); Input = Find<InputCall>(l, "hv_input"); Before = Find<Call>(l, "hv_before"); After = Find<Call>(l, "hv_after");
             RigBefore = Find<RigCall>(l, "hv_rig_before"); RigAfter = Find<RigCall>(l, "hv_rig_after"); BendBefore = Find<Call>(l, "hv_bend_before"); BendAfter = Find<Call>(l, "hv_bend_after");
             Letters = Find<LettersCall>(l, "hv_letters"); Screen = Find<ScreenCall>(l, "hv_screen");
-            // Where an object is. The game's memory never moves, so this stays right for as long as something holds the object
             var m = new DynamicMethod("Address", typeof(IntPtr), new[] { typeof(object) }, typeof(Native).Module, true);
             var il = m.GetILGenerator(); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Conv_I); il.Emit(OpCodes.Ret);
             Address = (Func<object, IntPtr>)m.CreateDelegate(typeof(Func<object, IntPtr>));
@@ -70,7 +65,7 @@ namespace HyperViper.Menu
     [BepInPlugin("com.hyperviper.steam", "HyperViper Steam Menu", Build.Order)]
     public sealed class Plugin : BaseUnityPlugin
     {
-        const float Wide = 1200, High = 860;  // the menu's window in its own points
+        const float Wide = 1200, High = 860;
         ConfigEntry<KeyCode> key; ConfigEntry<bool> keys; ConfigEntry<float> size;
         bool started, off; Vector2 at = new Vector2(0.5f, 0.5f), held; bool dragging; float mouseWas;
 
@@ -96,7 +91,7 @@ namespace HyperViper.Menu
         {
             started = true;
             string here = Path.GetDirectoryName(Info.Location), folder = Paths.ConfigPath;
-            if (string.Equals(Path.GetFullPath("."), Path.GetFullPath(Paths.GameRootPath), StringComparison.OrdinalIgnoreCase)) folder = "BepInEx/config";  // also right if the folder's name has special letters
+            if (string.Equals(Path.GetFullPath("."), Path.GetFullPath(Paths.GameRootPath), StringComparison.OrdinalIgnoreCase)) folder = "BepInEx/config";
             off = !Native.Open(Path.Combine(here, "HyperViper.native"), folder, (bad, text) => { if (bad) Logger.LogWarning(text); else Logger.LogInfo(text); });
             if (off) return;
             var h = new Harmony("com.hyperviper.steam");
@@ -112,7 +107,6 @@ namespace HyperViper.Menu
         static void BendBefore() => Native.BendBefore();
         static void BendAfter() => Native.BendAfter();
 
-        // ---- Mouse and keyboard ----
         Rect Place()
         {
             float h = Screen.height * Mathf.Clamp(size.Value, 0.4f, 1), w = h * Wide / High;
@@ -137,7 +131,6 @@ namespace HyperViper.Menu
         }
         static Camera Eye()
         {
-            // The one that draws on the screen
             var third = GorillaTagger.Instance != null && GorillaTagger.Instance.thirdPersonCamera != null ? GorillaTagger.Instance.thirdPersonCamera.GetComponentInChildren<Camera>() : null;
             return third != null && third.isActiveAndEnabled ? third : Camera.main;
         }
@@ -147,7 +140,6 @@ namespace HyperViper.Menu
             bool front = Application.isFocused;
             if (front && k.GetKeyDown(KeyCode.F8)) d.Toggle = 2; else if (front && k.GetKeyDown(key.Value)) d.Toggle = 1;
             var mouse = k.mousePosition; var place = Place(); var point = new Vector2(mouse.x, Screen.height - mouse.y);
-            // The right mouse button moves the window
             if (!open || !k.GetMouseButton(1)) dragging = false;
             else if (k.GetMouseButtonDown(1) && place.Contains(point)) { dragging = true; held = point - place.position; }
             if (dragging)
@@ -164,7 +156,6 @@ namespace HyperViper.Menu
             float turned = mouse.x - mouseWas; mouseWas = mouse.x;
             if (UnityEngine.XR.XRSettings.isDeviceActive || !keys.Value) return d;
 
-            // Without a headset
             d.Flat = 1;
             if (!front) return d;
             void Hold(KeyCode key, uint bit) { if (k.GetKey(key)) d.Keys |= bit; }
@@ -180,7 +171,6 @@ namespace HyperViper.Menu
             return d;
         }
 
-        // ---- The menu on the screen ----
         bool open; Mesh mesh; Material material; Texture2D picture;
         readonly List<Vector3> points = new List<Vector3>(); readonly List<Vector2> uv = new List<Vector2>(); readonly List<Color> colors = new List<Color>(); readonly List<int> corners = new List<int>();
         void OnGUI()
@@ -200,7 +190,7 @@ namespace HyperViper.Menu
             var r = Place();
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, Screen.width, 0, Screen.height);
-            bool was = GL.sRGBWrite; GL.sRGBWrite = false;  // the colors are already the way a screen wants them
+            bool was = GL.sRGBWrite; GL.sRGBWrite = false;
             material.SetPass(0);
             Graphics.DrawMeshNow(mesh, Matrix4x4.TRS(new Vector3(r.center.x, Screen.height - r.center.y, 0), Quaternion.identity, new Vector3(r.width, r.width, 1)));
             GL.sRGBWrite = was;

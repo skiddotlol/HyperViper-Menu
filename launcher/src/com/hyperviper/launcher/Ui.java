@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 package com.hyperviper.launcher;
 
 import android.animation.ArgbEvaluator;
@@ -20,7 +19,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Colours and building blocks shared by every tab. */
 final class Ui {
     static final int CARD = 0xCC180E28, LINE = 0xFF33214D, TEXT = 0xFFF3EAFF, DIM = 0xFFA997C4, PURPLE = 0xFF8C28E6,
             DEEP = 0xFF5B12A8, OFF = 0xFF3A1466, OFF_DEEP = 0xFF260B47, FIELD = 0xFF1B0F29, OFF_TEXT = 0xFF8F74B5, RED = 0xFFFF3B4E,
@@ -77,7 +75,6 @@ final class Ui {
         return p;
     }
 
-    /** Shrinks a little while it's held, which makes a press feel solid. */
     static void springy(View v) {
         v.setOnTouchListener((view, e) -> {
             int a = e.getActionMasked();
@@ -111,7 +108,6 @@ final class Ui {
         return e;
     }
 
-    /** A coloured light with a ring that keeps spreading from it. */
     static final class Light extends FrameLayout {
         private final View dot, ring;
         private int color = AMBER;
@@ -155,7 +151,6 @@ final class Ui {
         }
     }
 
-    /** The big button: dark and dull until it can be used, then bright and gently breathing. */
     static final class LaunchButton extends TextView {
         private final ObjectAnimator breathe = ObjectAnimator.ofFloat(this, "translationZ", 0, dp(getContext(), 18));
         private boolean ready;

@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Entry point when something other than scotland2 loads this file into the running game.
-// It starts itself and needs no other library.
 #include <elf.h>
 #include <link.h>
 #include <unistd.h>
@@ -17,8 +14,6 @@
 
 namespace {
 
-// libil2cpp.so's exported symbols, read from memory. dlopen can't be relied on here,
-// because Android may load this file where the game's own libraries aren't visible.
 struct Library {
     uintptr_t base = 0;
     ElfW(Sym) const* symbols = nullptr;
@@ -90,7 +85,7 @@ void start() {
     }
     if (!il2cpp::init(findSymbol)) return;
     while (!il2cpp::runtimeReady()) sleep(1);
-    sleep(10);  // let the game finish setting up its own classes first
+    sleep(10);
 
     void* thread = il2cpp::attachThread();
     if (game::init()) {
@@ -105,4 +100,4 @@ void start() {
 
 __attribute__((constructor)) void onLoad() { std::thread(start).detach(); }
 
-}  // namespace
+}

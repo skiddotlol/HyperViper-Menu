@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Finds the game and puts one of HyperViper's two mods in it: the Steam Menu or the Bot Remote. They take each other's
-// place, so the game never loads both. It only ever writes or deletes HyperViper's own files.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,7 +14,6 @@ namespace HyperViper.Steam
         public const string AppId = "1533390", Exe = "Gorilla Tag.exe";
         readonly byte[] bot, menu, native;
         public string Game { get; private set; }
-        // The bot is one file. The menu is a small one that loads a big one
         public Installer(byte[] bot, byte[] menu, byte[] native) { this.bot = bot; this.menu = menu; this.native = native; }
 
         public static bool IsGame(string folder)
@@ -25,7 +21,6 @@ namespace HyperViper.Steam
             try { return !string.IsNullOrEmpty(folder) && File.Exists(Path.Combine(folder, Exe)) && Directory.Exists(Path.Combine(folder, "Gorilla Tag_Data")); }
             catch (ArgumentException) { return false; }
         }
-        // `chosen` is the folder someone picked before. Otherwise it looks through every Steam library.
         public bool Find(IEnumerable<string> steamFolders, string chosen)
         {
             Game = IsGame(chosen) ? Path.GetFullPath(chosen) : steamFolders.SelectMany(Libraries).Select(InLibrary).FirstOrDefault(IsGame);
@@ -54,7 +49,6 @@ namespace HyperViper.Steam
         public string Target => Path.Combine(Game, "BepInEx", "plugins", "HyperViper", "HyperViper.dll");
         public string Native => Path.Combine(Game, "BepInEx", "plugins", "HyperViper", "HyperViper.native");
         public bool Installed => Game != null && (File.Exists(Target) || File.Exists(Native));
-        // The one that is in the game, also if it is an old version
         public Kind Now => Game != null && File.Exists(Native) ? Kind.Menu : Kind.Bot;
         public bool Has(Kind kind) => Installed && Now == kind;
         public bool UpToDate => Ready(Now);
@@ -66,7 +60,6 @@ namespace HyperViper.Steam
         static bool Same(string file, byte[] with) => File.Exists(file) && new FileInfo(file).Length == with.Length && Hash(File.ReadAllBytes(file)) == Hash(with);
         static string Hash(byte[] b) { using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(b)); }
 
-        // First next to it and then in its place, so there is never half a file
         public void Install(Kind kind)
         {
             if (!HasBepInEx) throw new InvalidOperationException("BepInEx isn't installed in the game yet.");

@@ -1,5 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Compiles and runs the tests of the Steam version. They don't need the game."""
 import base64, hashlib, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -17,7 +15,6 @@ build.compile("exe", exe, [STEAM / "plugin/BotLink.cs", STEAM / "plugin/BotBrain
 headset = exe.with_name("headset.exe")
 if shutil.which("g++"):
     subprocess.run(["g++", "-std=c++20", "-O1", "-static", str(STEAM / "tests/headset.cpp"), str(STEAM.parent / "src/bot_link.cpp"), "-lws2_32", "-o", str(headset)], check=True)
-# Updates signed the way publishing does it, with keys that are only for this test
 folder = exe.with_name("updates")
 folder.mkdir()
 key, stranger = (ec.generate_private_key(ec.SECP256R1()) for _ in range(2))
@@ -28,7 +25,6 @@ files = {"key": publish.public_numbers(key), "launcher": b"new launcher\nHyperVi
 for n, data in files.items():
     (folder / n).write_bytes(data)
 failed = subprocess.run([str(exe), str(folder), *([str(headset)] if headset.is_file() else [])]).returncode
-# The Steam Menu with the script engine and the files of your own copy of the game, which isn't started
 menu = build.OUT / "menu/HyperViper.native"
 if headset.is_file() and menu.is_file() and build.GAME.is_dir():
     probe, engine = exe.with_name("Probe.dll"), exe.with_name("engine.exe")

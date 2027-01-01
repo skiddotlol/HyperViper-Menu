@@ -1,11 +1,8 @@
 #!/system/bin/sh
-# Loads the mod into the game. Run on the headset as root.
-# The game is only restarted if an older version of the mod is loaded, because a loaded mod
-# can't be swapped. "run.sh restart" restarts it anyway, which stops any other menu too.
 game=com.AnotherAxiom.GorillaTag
 lib=libhyperviper-menu.so
 here=$(cd "$(dirname "$0")" && pwd)
-work=/data/local/tmp/hyperviper-menu  # programs can't run from /sdcard
+work=/data/local/tmp/hyperviper-menu
 home=/data/data/$game
 fail() { echo "STOP: $*"; exit 1; }
 
@@ -13,7 +10,6 @@ fail() { echo "STOP: $*"; exit 1; }
 for f in frida-inject load.js $lib; do
     [ -f "$here/$f" ] || fail "$f is missing, extract the whole zip"
 done
-# Also finds this menu under the name it had before.
 old=libprivate-platforms-standalone.so
 loaded() { for p in $(pidof $game); do grep -qE "${1:-$lib|$old}" "/proc/$p/maps" && return 0; done; return 1; }
 
@@ -45,14 +41,10 @@ fi
 pid=$(pidof $game) || fail "the game closed while loading"
 case "$pid" in *" "*) fail "found more than one Gorilla Tag process: $pid" ;; esac
 
-rm -rf /data/local/tmp/private-platforms "$here/$old"  # files from before the rename
+rm -rf /data/local/tmp/private-platforms "$here/$old"
 mkdir -p $work && rm -f $work/$lib && cp "$here/frida-inject" "$here/load.js" "$here/$lib" $work/ || fail "couldn't copy the files"
 chmod 755 $work $work/frida-inject $work/$lib
-# With the usual label of /data/local/tmp, many headsets don't let the game run code from a file there. This is the
-# label of installed apps, which every app may run. Only the menu's own file gets it.
 chcon u:object_r:apk_data_file:s0 $work/$lib || echo "Couldn't label the menu's file"
-# The same file in the game's own folder, as if the game had put it there. Android hides that folder from other apps,
-# also from root that was started by one, so look at it the way the game sees it too.
 put() {
     owner=$(stat -c %u:%g "$1") && mkdir -p "$1/code_cache/hyperviper-menu" || return 1
     own=$1/code_cache/hyperviper-menu
@@ -73,7 +65,6 @@ while :; do
     echo "frida-inject finished with code $code"
     [ -d "/proc/$pid" ] || fail "the game closed or crashed"
     isIn && break
-    # Once more if it didn't get into the game, because the game may still have been loading
     [ $code != 0 ] && [ $try = 1 ] || break
     try=2
     echo "Trying again in 10 seconds..."

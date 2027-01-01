@@ -1,11 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "bot_link.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <cstring>
 
-#ifdef _WIN32  // for the tests
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -37,10 +36,9 @@ constexpr std::array<uint32_t, 64> kRound{
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
 
 template <class T> void put(Bytes& out, T v) {
-    auto raw = std::bit_cast<std::array<uint8_t, sizeof(T)>>(v);  // both sides are little-endian
+    auto raw = std::bit_cast<std::array<uint8_t, sizeof(T)>>(v);
     out.insert(out.end(), raw.begin(), raw.end());
 }
-// Only devices at home, and this one itself
 bool atHome(uint32_t address) {
     uint32_t a = ntohl(address);
     return a >> 24 == 10 || a >> 16 == 0xC0A8 || a >> 20 == 0xAC1 || a >> 24 == 127;
@@ -50,7 +48,7 @@ bool usable(Pose const& p) {
         if (!std::isfinite(v) || std::fabs(v) > 20000) return false;
     return std::fabs(dot(p.rot, p.rot) - 1) < 0.1f;
 }
-}  // namespace
+}
 
 Key sha256(uint8_t const* data, size_t size) {
     std::array<uint32_t, 8> h{0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
@@ -153,7 +151,7 @@ void Link::receive(double now) {
         if (!atHome(from.sin_addr.s_addr)) continue;
         auto m = unpack(key_, data, static_cast<size_t>(n));
         if (!m) continue;
-        if (m->type == kFind && !connected(now)) {  // it started, or lost you
+        if (m->type == kFind && !connected(now)) {
             if (!found_ || m->session != session_) last_ = 0;
             session_ = m->session, address_ = from.sin_addr.s_addr, to_ = from.sin_port;
             found_ = true, asked_ = now;
@@ -163,7 +161,6 @@ void Link::receive(double now) {
             uint32_t echo;
             std::memcpy(&report_.actor, &m->content[1], 4), std::memcpy(&echo, &m->content[5], 4);
             report_.room.assign(m->content.begin() + 9, m->content.end());
-            // It says which of your messages it answers, so there and back can be timed
             for (auto const& s : times_)
                 if (echo && s.number == echo && now - s.at < 1) delay_ += (static_cast<float>(now - s.at) / 2 - delay_) * 0.1f;
         }
@@ -184,14 +181,12 @@ void Link::update(double now, double clock, Control const& c) {
         here.sin_port = htons(port_);
         here.sin_addr.s_addr = htonl(INADDR_ANY);
         failed_ = socket_ < 0 || !dontWait(socket_) || bind(socket_, reinterpret_cast<sockaddr*>(&here), sizeof(here)) != 0;
-        if (failed_) { close(); tried_ = now; return; }  // again in 5 seconds
+        if (failed_) { close(); tried_ = now; return; }
     }
     receive(now);
-    // It asks again every second while it can't hear you, so after a few quiet seconds there is nobody to talk to
     if (!found_ || now - std::max(heard_, asked_) > 5 || now - told_ < 1.0 / 100) return;
     if (!usable(c.body) || !usable(c.head) || !usable(c.left) || !usable(c.right)) return;
     told_ = now;
-    // Numbers only go up. They follow the time of day, so they still do after you restart the game.
     sent_ = std::max(sent_ + 1, static_cast<uint32_t>(std::clamp((clock - 1767225600.0) * 100, 1.0, 4.2e9)));
     times_[next_++ % times_.size()] = {sent_, now};
     auto m = pack(key_, {kControl, session_, sent_, write(c)});
@@ -200,4 +195,4 @@ void Link::update(double now, double clock, Control const& c) {
     sendto(socket_, reinterpret_cast<char const*>(m.data()), static_cast<Length>(m.size()), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
 }
 
-}  // namespace botlink
+}

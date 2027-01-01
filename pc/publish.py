@@ -1,13 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Publishes the current build and its source to a public GitHub repository.
-
-  branch "updates": update.bin (manifest line, signature line, then the zip), the launcher APK, and steam-update.bin,
-                    the Steam launcher of the same build, if steam/build.py was ever run here. It is there as a plain .exe too
-  branch "main":    the source code, so the repository always matches the newest build
-
-Git does the signing in: its own window opens in the browser the first time. Nothing here sees a password.
-The repository's name is kept in .hyperviper/github.txt as owner/name.
-"""
 import base64, hashlib, os, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -20,7 +10,7 @@ SHARED = [".gitattributes", ".gitignore", "CMakeLists.txt", "HyperViper Server.p
           "dev-build.bat", "launcher", "pc", "scripts", "src", "steam", "tests"]
 SETTING = "github.txt"
 STEAM = "steam-update.bin"
-STEAM_EXE = "HyperViper-Steam-Launcher.exe"  # the same launcher, for people who don't have it yet
+STEAM_EXE = "HyperViper-Steam-Launcher.exe"
 
 
 class PublishError(Exception):
@@ -44,13 +34,11 @@ def update_url(name, file="update.bin"):
 
 
 def public_numbers(key):
-    """The public key the way steam/launcher/Updater.cs takes it: X and Y, 32 bytes each."""
     n = key.public_key().public_numbers()
     return n.x.to_bytes(32, "big") + n.y.to_bytes(32, "big")
 
 
 def steam_order(built):
-    """Which build is newer, in the form launchers up to 1.1 expect: days since 2026 and the minute of that day."""
     minutes = int(built - 1767225600) // 60
     return f"{minutes // 1440}.{minutes % 1440}"
 
@@ -68,7 +56,6 @@ def build_steam(root):
 
 
 def steam_update(builder, log):
-    """The Steam launcher of the same build, or nothing if it was never built here. The published one then stays."""
     folder, build = builder.root / "build/steam", builder.manifest.split()
     exe, stamp = folder / "HyperViper Steam Launcher.exe", folder / "built-from.txt"
     if not exe.is_file():
@@ -102,7 +89,6 @@ def shared_files(root):
 
 
 def check_private(files):
-    """Last line of defence: nothing with a private key or this PC's user folder in it goes public."""
     home = str(Path.home())
     secrets = [b"-----BEGIN " + b"PRIVATE KEY", b"-----BEGIN " + b"EC PRIVATE KEY",
                home.lower().encode("utf-16-le"), *(h.lower().encode() for h in (home, home.replace("\\", "/"), home.replace("\\", "\\\\")))]
@@ -115,7 +101,7 @@ def publish(builder, name, log=print, apk=None, remote=None):
     if not valid(name):
         raise PublishError("The repository has to look like owner/name.")
     builder.refresh()
-    with builder.lock:  # so the build can't change halfway
+    with builder.lock:
         if builder.state != "ready":
             raise PublishError("The newest code doesn't compile yet, so nothing was published.")
         manifest, signature, data = builder.manifest, builder.signature, builder.zip
@@ -129,14 +115,12 @@ def publish(builder, name, log=print, apk=None, remote=None):
     check_private({**source, **build})
     remote = remote or f"https://github.com/{name}.git"
     title = "Build " + manifest.split()[0]
-    # The source goes first: a build is never public without its source
     changed = push(builder.root / "build/github-main", remote, name, "main", source, title, log)
     changed |= push(builder.root / "build/github-updates", remote, name, "updates", build, title, log, keep=("HyperViper-Launcher.apk", STEAM, STEAM_EXE))
     log(f"{title} is public. Launchers get it the next time they check." if changed else f"{title} was already public.")
 
 
 def push(folder, remote, name, branch, files, title, log, keep=()):
-    """Makes `branch` hold only `files`, and those named in `keep` if they are already there. `folder` is only this script's own copy of the branch."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "TZ": "UTC"}
     owner = name.split("/")[0]
 
@@ -175,7 +159,7 @@ def push(folder, remote, name, branch, files, title, log, keep=()):
     return True
 
 
-if __name__ == "__main__":  # python pc/publish.py [launcher.apk]
+if __name__ == "__main__":
     try:
         publish(hv.Builder(), repository(), apk=sys.argv[1] if len(sys.argv) > 1 else None)
     except PublishError as e:

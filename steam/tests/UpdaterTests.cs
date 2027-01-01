@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Reads updates that pc/publish.py signed: run.py puts them in `folder`, with the public key.
 using System;
 using System.IO;
 using System.Linq;
@@ -20,12 +18,11 @@ static class UpdaterTests
             try { u.Read(b); check(false, what + " is accepted"); } catch (IOException e) { check(e.Message.Contains(why), what + ": " + e.Message); }
         }
         var got = u.Read(good); check(got.Version == new Version(1, 10) && got.Launcher.SequenceEqual(F("launcher")) && got.Build == "12ab34c", "a real update"); check(u.Read(F("many1")).Build == "?", "a build number from nowhere");
-        for (int i = 0; i < 60; i++) check(u.Read(F("many" + i)).Version.Minor == i, "signature " + i);  // some have shorter numbers in them
+        for (int i = 0; i < 60; i++) check(u.Read(F("many" + i)).Version.Minor == i, "signature " + i);
         Refused(F("stranger"), "Blocked", "another key"); Refused(F("menu"), "Blocked", "the headset's update"); Refused(F("words"), "Blocked", "a signed line of another kind");
         Refused(good.Take(good.Length - 1).ToArray(), "damaged", "half a download"); Refused(new byte[0], "couldn't be read", "nothing"); Refused(Encoding.ASCII.GetBytes("<html>\n\nno"), "Blocked", "a web page");
         for (int i = 0; i < good.Length; i += 5) { var bad = (byte[])good.Clone(); bad[i] ^= 1; try { u.Read(bad); check(false, "a changed update is accepted at " + i); } catch (IOException) { } }
 
-        // From a pretend website
         var site = new TcpListener(IPAddress.Loopback, 0); site.Start(); string url = "http://127.0.0.1:" + ((IPEndPoint)site.LocalEndpoint).Port + "/x"; byte[] page = good; string state = "200 OK";
         var worker = new Thread(() =>
         {
@@ -48,7 +45,6 @@ static class UpdaterTests
         state = "404 Not Found"; check(Problem(url).Contains("no updates yet"), "nothing published: " + Problem(url));
         site.Stop(); check(Problem(url).Contains("internet"), "no internet: " + Problem(url)); check(Problem("").Contains("where to look"), "no address");
 
-        // Taking its own place
         string me = Path.Combine(folder, "me.exe"); File.WriteAllText(me, "one");
         Updater.Replace(me, new byte[] { 2 }); check(File.ReadAllBytes(me).Length == 1 && File.ReadAllText(me + ".old") == "one" && !File.Exists(me + ".new"), "replace");
         Updater.Replace(me, new byte[] { 3, 3 }); check(File.ReadAllBytes(me).Length == 2, "replace again");

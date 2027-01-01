@@ -1,7 +1,5 @@
 #!/system/bin/sh
-# Installs the newest HyperViper-Menu zip from Downloads, deletes the zip, and loads the menu.
-# Deleting it stops the next download from being named "HyperViper-Menu (1).zip".
-{   # read in full before running, because extracting replaces this file
+{
     here=$(cd "$(dirname "$0")" && pwd)
     downloads=${DOWNLOADS:-/sdcard/Download}
     zip=$(ls -t "$downloads"/HyperViper-Menu*.zip 2>/dev/null | head -n 1)

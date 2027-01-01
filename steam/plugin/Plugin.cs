@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// HyperViper for the Steam version of Gorilla Tag, loaded by BepInEx.
 using System;
 using System.Collections.Generic;
 using BepInEx;
@@ -30,7 +28,7 @@ namespace HyperViper
         static NQuat N(Quaternion q) => new NQuat(q.x, q.y, q.z, q.w);
 
         static Plugin plugin;
-        static Monkey? shown;                // where your monkey is put this frame, if a mod wants that
+        static Monkey? shown;
         BotLink link; BotBrain bot, own;
         internal Lobby lobby = Lobby.Unknown;
         internal ConfigEntry<bool> botOn; internal ConfigEntry<string> code; ConfigEntry<KeyCode> key;
@@ -41,7 +39,7 @@ namespace HyperViper
         void Awake()
         {
             plugin = this; Logger.LogInfo("Build " + Build.Number);
-            Application.runInBackground = true;  // the bot has to keep moving when another window is in front
+            Application.runInBackground = true;
             botOn = Config.Bind("Bot", "Enabled", false, "Lets the headset with your pairing code control this monkey.");
             code = Config.Bind("Bot", "PairingCode", "", "Only a headset with this code is listened to. Don't share it.");
             key = Config.Bind("Menu", "Key", KeyCode.F8, "Opens and closes the window.");
@@ -55,7 +53,6 @@ namespace HyperViper
             new Harmony("com.hyperviper.menu").Patch(AccessTools.Method(typeof(VRRig), nameof(VRRig.PostTick)), postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterRig)));
         }
         string linked;
-        // Bot Link in the launcher changes the settings file, and shows what this writes in the other one
         void Share(double now)
         {
             if (now - lookedAt < 0.5) return;
@@ -65,7 +62,7 @@ namespace HyperViper
                 var at = System.IO.File.GetLastWriteTimeUtc(settingsFile);
                 if (at != settingsAt) { settingsAt = at; Config.Reload(); }
             }
-            catch (System.IO.IOException) { }  // it is being written, so next time
+            catch (System.IO.IOException) { }
             if (!Wire.IsCode(code.Value)) code.Value = Wire.NewCode();
             if (code.Value != linked) { linked = code.Value; link?.Dispose(); link = null; }
             Tell();
@@ -108,7 +105,6 @@ namespace HyperViper
             if (!botOn.Value && link != null) { link.Dispose(); link = null; bot.End(); }
             link?.Update(now, (byte)(!Allowed ? 2 : lobby == Lobby.NotInRoom ? 3 : 1), NetworkSystem.Instance.LocalPlayer?.ActorNumber ?? -1, lobby == Lobby.NotInRoom ? "" : NetworkSystem.Instance.RoomName);
             Control control = Paired ? link.Latest : null;
-            // It comes to your lobby when you ask, also when it is locked where it is now
             byte pressed = control?.Buttons ?? 0;
             if (control != null && (pressed & ~buttonsBefore & Control.Come) != 0 && control.Room != "" && control.Room != NetworkSystem.Instance.RoomName) Join(control.Room);
             buttonsBefore = pressed;
@@ -127,7 +123,6 @@ namespace HyperViper
             shown = next;
             if (next.HasValue && !ghost.HasValue) Carry(player, U(next.Value.Body.At));
         }
-        // Your own monkey without a headset, or for fun
         Monkey? OwnMod(VRRig rig)
         {
             bool walk = Mods.Walk.On, dances = Mods.Dance.On;
@@ -155,7 +150,6 @@ namespace HyperViper
             var head = Of(rig.head.rigTarget); head.Turn = N(rig.head.rigTarget.rotation * Quaternion.Inverse(Twist(rig.head)));
             return new Monkey { Body = Now(rig), Head = head, Left = Of(rig.leftHand.rigTarget), Right = Of(rig.rightHand.rigTarget), RealHands = true };
         }
-        // Keeps the player where the monkey is, so the map and the camera follow it
         static void Carry(GTPlayer player, Vector3 to)
         {
             var body = GorillaTagger.Instance.rigidbody;
@@ -178,11 +172,9 @@ namespace HyperViper
             shown = null; ghost = null; bot?.End(); own?.End();
             if (tabs != null) foreach (var t in tabs) foreach (var m in t.Mods) if (m.On && !m.Safe) m.Set(false);
         }
-        // Runs just after the game placed your monkey. Other players' monkeys are left alone.
         static void AfterRig(VRRig __instance)
         {
             if (__instance != VRRig.LocalRig || !plugin.Allowed) return;
-            // The game sets your speed every frame, so this comes after it and ends by itself
             if (Mods.Speed.On) { GTPlayer.Instance.maxJumpSpeed = Mathf.Max(GTPlayer.Instance.maxJumpSpeed, 9); GTPlayer.Instance.jumpMultiplier = Mathf.Max(GTPlayer.Instance.jumpMultiplier, 1.35f); }
             if (shown == null) return;
             var m = shown.Value;

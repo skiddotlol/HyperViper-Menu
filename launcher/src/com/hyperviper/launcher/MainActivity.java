@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 package com.hyperviper.launcher;
 
 import android.animation.ObjectAnimator;
@@ -47,14 +46,14 @@ public final class MainActivity extends Activity {
     private static final String[] TABS = {"Launch", "Updates", "Console", "Settings"};
 
     private final Handler screen = new Handler(Looper.getMainLooper());
-    private final ExecutorService work = Executors.newSingleThreadExecutor();  // one job at a time
-    private final ExecutorService rootWork = Executors.newSingleThreadExecutor();  // may wait for a popup
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private final ExecutorService rootWork = Executors.newSingleThreadExecutor();
     private final Root root = new Root();
     private SharedPreferences settings;
     private File folder, log, crash;
     private Updater updater;
     private String setupError;
-    private volatile String onlineUrl = "";  // where published builds are; empty if this launcher was built without one
+    private volatile String onlineUrl = "";
 
     private final View[] pages = new View[TABS.length];
     private final TextView[] tabs = new TextView[TABS.length];
@@ -64,21 +63,9 @@ public final class MainActivity extends Activity {
     private Ui.LaunchButton launch;
     private Ui.Light light;
     private TextView rootText, rootHelp, step, build, updateText, installedText, console;
-    private TextView bypassStatus, bypassButton;
     private ProgressBar progress;
-    private boolean rooted, busy, watching, bypassScanning;
-    private volatile String bypassFound = "";
+    private boolean rooted, busy, watching;
     private long launchedAt;
-
-    private static final String BYPASS_DEFAULT_PATH = "/sdcard/Download/fuckyoumeta-android/run-android.sh";
-    private static final String[] BYPASS_SEARCH = {
-            BYPASS_DEFAULT_PATH,
-            "/storage/emulated/0/Download/fuckyoumeta-android/run-android.sh",
-            "/sdcard/fuckyoumeta-android/run-android.sh",
-            "/sdcard/Documents/fuckyoumeta-android/run-android.sh",
-            "/sdcard/Android/data/fuckyoumeta-android/run-android.sh",
-    };
-    private static final String BYPASS_DOWNLOAD = "https://github.com/skiddotlol/HyperViper-Menu/releases/latest";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -88,11 +75,10 @@ public final class MainActivity extends Activity {
         log = new File(getFilesDir(), "launch.log");
         crash = new File(getFilesDir(), "crash.txt");
         Thread.UncaughtExceptionHandler usual = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {  // shown in the Console tab next time
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try (PrintWriter out = new PrintWriter(crash)) {
                 e.printStackTrace(out);
             } catch (IOException ignored) {
-                // nothing more can be done
             }
             if (usual != null) usual.uncaughtException(t, e);
         });
@@ -101,7 +87,6 @@ public final class MainActivity extends Activity {
         show(0);
         showInstalled();
         readConsole();
-        // The app was closed while a launch was still going
         String earlier = output();
         if (!earlier.isEmpty() && !earlier.contains("\nEXIT ") && System.currentTimeMillis() - log.lastModified() < 120_000) {
             launchedAt = log.lastModified();
@@ -121,8 +106,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!rooted) checkRoot();  // coming back from the root app, for example
-        else if (bypassFound.isEmpty()) scanForBypass();  // user may have just dropped the folder
+        if (!rooted) checkRoot();
     }
 
     @Override
@@ -133,11 +117,7 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    // ---- Work, always off the main thread ----
-
-    /** Unpacks the menu that comes inside this app, unless a newer one is already installed. */
     private void setUp() {
-        // Left over from the version that had a second game
         File old = new File(getFilesDir(), "menu-ac");
         File[] left = old.listFiles();
         if (left != null) for (File f : left) f.delete();
@@ -167,7 +147,6 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Installs the newest build, published or on the home network. Returns what happened, in words. Throws if it couldn't. */
     private String update() throws Exception {
         if (updater == null) throw new IOException(setupError);
         Updater.Answer near = null, online = null;
@@ -240,123 +219,9 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void scanForBypass() {
-        if (bypassScanning || !rooted) return;
-        bypassScanning = true;
-        screen.post(() -> {
-            if (bypassStatus != null) bypassStatus.setText("Looking for the bypass bundle...");
-        });
-        rootWork.execute(() -> {
-            String custom = settings.getString("bypassPath", "").trim();
-            String found = "";
-            // 1. honor the custom path if it actually exists
-            if (!custom.isEmpty()) {
-                String out = root.runOnce("[ -f " + quoteSh(custom) + " ] && echo FOUND || echo MISSING", 10);
-                if (out != null && out.contains("FOUND")) found = custom;
-            }
-            // 2. check the common known locations
-            if (found.isEmpty()) {
-                StringBuilder sb = new StringBuilder();
-                for (String p : BYPASS_SEARCH) sb.append("[ -f ").append(quoteSh(p)).append(" ] && { echo ")
-                        .append(quoteSh(p)).append("; exit 0; }\n");
-                sb.append("echo MISSING\n");
-                String out = root.runOnce(sb.toString(), 10);
-                if (out != null) {
-                    for (String line : out.trim().split("\n")) {
-                        String t = line.trim();
-                        if (!t.isEmpty() && !t.contains("MISSING")) { found = t; break; }
-                    }
-                }
-            }
-            // 3. last-ditch find across /sdcard — bounded, best-effort, swallows errors
-            if (found.isEmpty()) {
-                String out = root.runOnce("find /sdcard -maxdepth 5 -name run-android.sh -path '*fuckyoumeta*' 2>/dev/null | head -1", 20);
-                if (out != null && !out.trim().isEmpty()) found = out.trim();
-            }
-            bypassFound = found;
-            bypassScanning = false;
-            screen.post(this::showBypassStatus);
-        });
-    }
-
-    private static String quoteSh(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
-    }
-
-    private void showBypassStatus() {
-        if (bypassStatus == null || bypassButton == null) return;
-        if (!rooted) {
-            bypassStatus.setText("Needs root first.");
-            bypassStatus.setTextColor(DIM);
-            bypassButton.setEnabled(false);
-            bypassButton.setAlpha(0.5f);
-            return;
-        }
-        if (bypassFound.isEmpty()) {
-            bypassStatus.setText("Bypass bundle not found on the headset.\nDownload fuckyoumeta-android.zip from " + BYPASS_DOWNLOAD
-                    + "\nExtract it into /sdcard/Download/ (the fuckyoumeta-android folder goes directly inside Download), then press Scan Again.");
-            bypassStatus.setTextColor(AMBER);
-            bypassButton.setEnabled(false);
-            bypassButton.setAlpha(0.5f);
-        } else {
-            bypassStatus.setText("Bypass ready at " + bypassFound);
-            bypassStatus.setTextColor(GREEN);
-            bypassButton.setEnabled(!busy);
-            bypassButton.setAlpha(busy ? 0.5f : 1f);
-        }
-    }
-
-    private void bypassAndLaunch() {
-        if (busy || !rooted) return;
-        if (bypassFound.isEmpty()) { step.setText("Bypass bundle isn't on the headset yet."); return; }
-        setBusy(true);
-        String path = bypassFound;
-        String quoted = "'" + path.replace("'", "'\\''") + "'";
-        String command = "[ -f " + quoted + " ] || { echo 'MISSING'; exit 3; }\nsh " + quoted + " --force";
-        say("Applying auth-fail bypass...");
-        final String bypassPath = path;
-        rootWork.execute(() -> {
-            String out = root.runOnce(command, 60);
-            boolean missing = out != null && out.contains("MISSING");
-            boolean ok = out != null && !missing && (out.contains("[+] checkPackages/checkBinaries patched")
-                    || out.contains("already patched this boot"));
-            String message;
-            if (ok) message = "Auth bypass applied. Launching...";
-            else if (missing) message = "fuckyoumeta-android/ not found at " + bypassPath + ". Drop it there and try again.";
-            else if (out == null) message = "Bypass timed out or root isn't working.";
-            else message = "Bypass failed:\n" + trimTail(out);
-            try (PrintWriter w = new PrintWriter(new FileOutputStream(new File(getFilesDir(), "script.log"), true))) {
-                w.println("--- bypass run ---");
-                w.println(out == null ? "(no output)" : out);
-                w.println("--- bypass result: " + (ok ? "ok" : "failed") + " ---");
-            } catch (IOException ignored) {}
-            final boolean passed = ok;
-            final String shown = message;
-            screen.post(() -> {
-                step.setText(shown);
-                readConsole();
-                if (passed) {
-                    doLaunch();  // keeps busy=true from the bypass setBusy; no double-click possible
-                } else {
-                    setBusy(false);
-                }
-            });
-        });
-    }
-
-    private static String trimTail(String s) {
-        String t = s.trim();
-        if (t.length() <= 400) return t;
-        return "..." + t.substring(t.length() - 400);
-    }
-
     private void launch() {
         if (busy || !rooted) return;
         setBusy(true);
-        doLaunch();
-    }
-
-    private void doLaunch() {
         boolean restart = settings.getBoolean("restart", false), updateFirst = settings.getBoolean("updateFirst", true);
         work.execute(() -> {
             String note = "";
@@ -379,10 +244,9 @@ public final class MainActivity extends Activity {
             } catch (IOException e) {
                 say("Couldn't write the log: " + e.getMessage());
             }
-            // The script writes to its own file, so the note above stays readable
             File output = new File(getFilesDir(), "script.log");
             try {
-                new FileOutputStream(output).close();  // empties it
+                new FileOutputStream(output).close();
                 started = root.start(new File(folder, "run.sh"), output, restart);
             } catch (IOException e) {
                 say("Couldn't write the log: " + e.getMessage());
@@ -405,8 +269,6 @@ public final class MainActivity extends Activity {
         });
     }
 
-    // ---- Showing what's going on ----
-
     private void say(String s) {
         screen.post(() -> {
             step.setText(s);
@@ -418,7 +280,6 @@ public final class MainActivity extends Activity {
         return read(new File(getFilesDir(), "script.log"));
     }
 
-    /** Follows the script's output until it says EXIT. */
     private void watchLaunch() {
         if (!watching) return;
         progress.setIndeterminate(false);
@@ -438,7 +299,6 @@ public final class MainActivity extends Activity {
                     : done ? stop : "This is taking too long. See the Console tab.");
             return;
         }
-        // Roughly how far along each message is
         String[] marks = {"Stopping", "Opening", "Waiting 30", "Loading into", "Loaded. Waiting"};
         int[] from = {60, 120, 180, 640, 740}, to = {110, 170, 620, 720, 980};
         for (int i = marks.length - 1; i >= 0; i--) {
@@ -465,11 +325,6 @@ public final class MainActivity extends Activity {
         if (on) progress.setProgress(0);
         progress.setIndeterminate(on && !watching);
         launch.setReady(rooted && !on);
-        if (bypassButton != null) {
-            boolean usable = rooted && !on && !bypassFound.isEmpty();
-            bypassButton.setEnabled(usable);
-            bypassButton.setAlpha(usable ? 1f : 0.5f);
-        }
     }
 
     private void showRoot(boolean yes) {
@@ -478,8 +333,6 @@ public final class MainActivity extends Activity {
         rootText.setText(yes ? "Rooted! Ready To Launch" : "Not Rooted");
         helpCard.setVisibility(yes ? View.GONE : View.VISIBLE);
         launch.setReady(yes && !busy);
-        showBypassStatus();
-        if (yes) scanForBypass();
     }
 
     private void showInstalled() {
@@ -512,11 +365,8 @@ public final class MainActivity extends Activity {
         if (to == 2) readConsole();
     }
 
-    // ---- The screen ----
-
     private View buildScreen() {
         FrameLayout all = new FrameLayout(this);
-        // Purple glow over black that fades in and out, like the menu in the game
         View glow = new View(this);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0xFF6A1BB8, 0xFF220A3D, 0xFF000000});
         glow.setBackground(g);
@@ -615,25 +465,6 @@ public final class MainActivity extends Activity {
             if (!busy) checkRoot();
         }), size(this, WRAP, WRAP, 12));
         page.addView(help, size(this, FILL, WRAP, 22));
-
-        LinearLayout bypassCard = card(this);
-        bypassCard.addView(text(this, "Auth Failed?", 17, TEXT, true));
-        bypassCard.addView(text(this, "Gorilla Tag sometimes thinks a rooted headset is running a modded copy. This button attaches a Frida bypass to com.oculus.appsafety first, then launches. Best right after a reboot.", 14, DIM, false), size(this, FILL, WRAP, 4));
-        bypassStatus = text(this, "Looking for the bypass bundle...", 14, DIM, false);
-        bypassCard.addView(bypassStatus, size(this, FILL, WRAP, 10));
-
-        LinearLayout buttons = row(this);
-        bypassButton = button(this, "Bypass + Launch", this::bypassAndLaunch);
-        bypassButton.setEnabled(false);
-        bypassButton.setAlpha(0.5f);
-        buttons.addView(bypassButton);
-        TextView scanAgain = button(this, "Scan Again", () -> { if (rooted && !bypassScanning) scanForBypass(); });
-        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(WRAP, WRAP);
-        scanLp.leftMargin = dp(this, 10);
-        buttons.addView(scanAgain, scanLp);
-        bypassCard.addView(buttons, size(this, FILL, WRAP, 12));
-
-        page.addView(bypassCard, size(this, FILL, WRAP, 14));
         return page;
     }
 
@@ -684,7 +515,6 @@ public final class MainActivity extends Activity {
         LinearLayout more = card(this);
         field(more, "pc", "Update address", "Found automatically");
         field(more, "su", "Root command", "Found automatically");
-        field(more, "bypassPath", "Auth bypass script", BYPASS_DEFAULT_PATH);
         page.addView(more, size(this, FILL, WRAP, 14));
 
         LinearLayout about = card(this);
@@ -726,8 +556,6 @@ public final class MainActivity extends Activity {
         });
         into.addView(e, size(this, FILL, WRAP, 6));
     }
-
-    // ---- Files ----
 
     private byte[] asset(String name) throws IOException {
         try (InputStream in = getAssets().open(name)) {

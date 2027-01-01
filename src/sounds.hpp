@@ -1,4 +1,3 @@
-// Generated from ii's Stupid Menu (Resources/Server/Audio/Menu/Buttons). Mono, 16-bit.
 #pragma once
 #include <cstdint>
 #include <span>

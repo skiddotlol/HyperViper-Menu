@@ -1,5 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Runs the real server on a copy of the source, and the launcher's real update code against it."""
 import os, shutil, subprocess, sys, tempfile, time, urllib.request, urllib.error
 from pathlib import Path
 
@@ -73,7 +71,7 @@ assert not (work / "victim").exists()
 mods.write_text(good, encoding="utf8")
 time.sleep(1.1)
 say(f"damaged {pc}", "damaged")
-assert b"Mega Launch" in (installed / hv.LIB).read_bytes()  # still the old one, whole
+assert b"Mega Launch" in (installed / hv.LIB).read_bytes()
 say(f"update {pc}", "installed")
 for path in ("/", "/src/mods.cpp", "/../keys/update-key.pem", "/menu.zip/../../keys/update-key.pem"):
     try:
@@ -82,7 +80,7 @@ for path in ("/", "/src/mods.cpp", "/../keys/update-key.pem", "/menu.zip/../../k
     except urllib.error.HTTPError as e:
         assert e.code == 404
 server.shutdown(); server.server_close(); find.close()
-say(f"update {pc}", "Exception")  # PC switched off
+say(f"update {pc}", "Exception")
 say(f"find {FIND}", "null")
 assert (installed / "installed").exists()
 print("server log:", *logs, sep="\n  ")

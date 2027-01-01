@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
 using GorillaLocomotion;
@@ -8,13 +7,12 @@ namespace HyperViper
 {
     public sealed class Mod
     {
-        public string Name, About; public Action Tick, Start, End; public bool Safe;  // Safe: doesn't change how you play, so it works anywhere
+        public string Name, About; public Action Tick, Start, End; public bool Safe;
         public bool On { get; private set; }
         public void Set(bool on) { if (on == On) return; On = on; if (on) Start?.Invoke(); else End?.Invoke(); }
     }
     public sealed class Tab { public string Name; public List<Mod> Mods = new List<Mod>(); }
 
-    // Everything here changes only your own monkey and your own game.
     public static class Mods
     {
         public static readonly Mod
@@ -25,7 +23,6 @@ namespace HyperViper
         static Rigidbody Body => GorillaTagger.Instance.rigidbody;
         static Mod Pull(string name, string about, float up) => new Mod { Name = name, About = about, Tick = () => Body.linearVelocity += Vector3.up * (up * Time.deltaTime) };
         static int frames, sync, blur; static float mouse;
-        // Hold the right mouse button and move the mouse to turn
         public static void MouseTurn()
         {
             var k = BepInEx.UnityInput.Current; float x = k.mousePosition.x;

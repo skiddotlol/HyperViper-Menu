@@ -1,8 +1,8 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "others.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <climits>
 #include <cstdio>
 #include <map>
 #include <utility>
@@ -15,7 +15,6 @@ using game::Object, game::Shape;
 
 bool hideFromOthers = false;
 
-// ---- Words as numbers ----
 unsigned codeOf(std::string_view name) {
     unsigned h = 2166136261u;
     for (char c : name) h = (h ^ static_cast<unsigned char>(c)) * 16777619u;
@@ -27,11 +26,15 @@ MenuNote::Item itemOf(Mod const& m) { return {codeOf(m.name), m.kind == Mod::Cho
 
 namespace {
 
-constexpr int kStep = 20;       // places are shared in steps of 5 cm
-constexpr int kMostValue = 35;  // one letter or digit
-constexpr double kPause = 0.25; // at most four notes a second, and none while nothing changes
+constexpr int kStep = 20;
+constexpr int kMostValue = 35;
+constexpr double kPause = 0.25;
 constexpr float kReadable = 15;
 constexpr size_t kMostMenus = 6;
+constexpr double kGone = 0.5;
+constexpr int kFirstThemes = 9, kOldTheme = 3;
+constexpr unsigned kThemeBits = 27, kMostThemes = 15;
+static_assert(menu::kThemes.size() <= kFirstThemes + kMostThemes && Visuals::kNames.size() + Effects::kNames.size() <= kThemeBits);
 
 struct Known { std::string text; Mod const* mod = nullptr; };
 Known const* known(unsigned code) {
@@ -50,14 +53,13 @@ Known const* known(unsigned code) {
 }
 std::string wordsFor(MenuNote::Item i) {
     auto* k = known(i.code);
-    if (!k) return "Something new";  // their menu is newer than yours
+    if (!k) return "Something new";
     if (i.code == codeOf(kEnabledList)) return "Enabled (" + std::to_string(i.value) + ")";
     if (!k->mod || k->mod->kind != Mod::Choice) return k->text;
     auto const& options = k->mod->options;
     return k->text + (static_cast<size_t>(i.value) < options.size() ? ": " + std::string(options[static_cast<size_t>(i.value)]) : "");
 }
 
-// ---- Reading ----
 struct Reader {
     std::string_view left;
     bool ok = true;
@@ -75,7 +77,11 @@ struct Reader {
         if (left.empty() || left[0] != c) ok = false;
         else left.remove_prefix(1);
     }
-    int next(int least, int most) { skip(','); return ok ? number(least, most) : 0; }
+    int any() { skip(','); return ok ? number(INT_MIN, INT_MAX) : 0; }
+    int next(int least, int most) { return std::clamp(any(), least, most); }
+    void finish() {
+        while (ok && !left.empty() && left[0] != ';') left.remove_prefix(1);
+    }
     Vec3 place() {
         constexpr int kFar = 40000;
         float x = static_cast<float>(next(-kFar, kFar)), y = static_cast<float>(next(-kFar, kFar)), z = static_cast<float>(next(-kFar, kFar));
@@ -95,7 +101,6 @@ struct Reader {
 };
 int steps(float metres) { return static_cast<int>(std::lround(std::clamp(metres, -1999.0f, 1999.0f) * kStep)); }
 
-// ---- Someone else's menu ----
 class TheirMenu {
 public:
     bool open() const { return panel_.alive(); }
@@ -106,7 +111,6 @@ public:
         for (auto* o : {&title_, &status_, &about_, &handle_, &finger_}) o->destroy();
         scale_ = -1;
     }
-    // What changed, whenever a new note comes in
     void read(MenuNote const& now, MenuNote const& was, double time) {
         dirty_ = true;
         if (now.presses != was.presses) {
@@ -142,7 +146,7 @@ public:
         scale_ = scale;
         float sink = 0;
         if (flashed_ >= 0) {
-            float t = std::min(1.0f, static_cast<float>(now - flashedAt_) / 0.35f);  // a little slower than yours, so you notice
+            float t = std::min(1.0f, static_cast<float>(now - flashedAt_) / 0.35f);
             auto& b = buttons_[static_cast<size_t>(flashed_)];
             b.box.setColor(lerp(colors.text, b.color, t));
             sink = 0.003f * (1 - t);
@@ -165,7 +169,6 @@ public:
             text(b.text, menu::label(i).pos - Vec3{in, 0, 0});
             if (i < menu::kRows) dots_[static_cast<size_t>(i)].place(at, scale, resize, in);
         }
-        // The finger they press it with
         Pose hand = m.rightHand ? body.left : body.right;
         finger_.setPose({hand.pos + rotate(hand.rot, menu::kFingertip), {}});
         finger_.setVisible(m.where != MenuNote::Window);
@@ -237,7 +240,7 @@ private:
             auto const& row = m.rows[static_cast<size_t>(i)];
             auto* what = known(row.code);
             bool toggle = what && what->mod && what->mod->kind == Mod::Toggle, on = toggle && row.value;
-            bool box = m.searching && !m.reading && i == 0;  // what they type isn't shared
+            bool box = m.searching && !m.reading && i == 0;
             set(i, row.code || box, box ? "Search" : wordsFor(row), box ? dark : on ? c.on : c.off, c.text);
             dots_[static_cast<size_t>(i)].setVisible(toggle);
             dots_[static_cast<size_t>(i)].setColor(on ? c.text : dark);
@@ -261,20 +264,24 @@ private:
     double flashedAt_ = 0, openedAt_ = 0, toldAt_ = -100;
 };
 
-struct Other { std::string text; Visuals visuals; MenuNote menu; TheirMenu view; };
+struct Other { std::string text; Visuals visuals; MenuNote menu; TheirMenu view; bool clear = true; uintptr_t rig = 0; double there = -100; };
 std::map<int, Other> others;
+void hide(int who, Other& o) {
+    if (!o.rig) return;
+    o.rig = 0;
+    o.view.close();
+    forgetVisuals(who);
+}
 void forget(std::map<int, Other>::iterator at) {
-    at->second.view.close();
-    forgetVisuals(at->first);
+    hide(at->first, at->second);
     others.erase(at);
 }
 
-// ---- Your own note ----
-std::string shared;      // what the others should see
-bool mayBeThere = false; // your note could still be there
-bool lost = false;       // it was gone when looking again
-bool together = false;   // in a lobby where this works
-size_t unreadable = 0;   // notes from another version
+std::string shared;
+bool mayBeThere = false;
+bool lost = false;
+bool together = false;
+size_t unreadable = 0;
 double sharedAt = -100, readAt = -100, checkedAt = -100;
 
 void share(std::string const& text, double now) {
@@ -287,7 +294,6 @@ void takeAway(double now, bool inRoom) {
     if (!mayBeThere || (now >= checkedAt && now - checkedAt < (inRoom ? 1 : 0.05))) return;
     checkedAt = now;
     shared.clear();
-    // It can fail right while you're leaving, so look again until it is really gone
     if (game::sharedNote().empty()) mayBeThere = false;
     else game::shareNote("");
 }
@@ -307,18 +313,19 @@ std::string yourNote(Frame const& f, MenuNote const& m) {
     };
     bit(Visuals::kNames, 0);
     bit(Effects::kNames, Visuals::kCount);
-    if (v.has(Visuals::Watch)) v.fps = std::clamp(fps, 1, 999);  // nobody sees it otherwise
-    if (v.on) bit(std::array{"Rainbow Trails"}, 31);  // it only changes the trails
+    if (v.has(Visuals::Watch)) v.fps = std::clamp(fps, 1, 999);
+    if (v.on) bit(std::array{"Rainbow Trails"}, 31);
     return writeNote(v, m);
 }
 
-}  // namespace
+}
 
 std::string writeNote(Visuals const& v, MenuNote const& m) {
     char text[160];
     bool hovers = v.has(Visuals::Weight) && v.held < 0;
     Vec3 bell = hovers ? v.bell : Vec3{};
-    std::snprintf(text, sizeof text, "1;%x,%d,%d,%d,%d,%d,%d,%d,%d", v.on, v.theme, v.reps, v.held, steps(bell.x), steps(bell.y), steps(bell.z),
+    int newer = std::max(0, v.theme - kFirstThemes + 1);
+    std::snprintf(text, sizeof text, "1;%x,%d,%d,%d,%d,%d,%d,%d,%d", v.on | static_cast<unsigned>(newer) << kThemeBits, newer ? kOldTheme : v.theme, v.reps, v.held, steps(bell.x), steps(bell.y), steps(bell.z),
                   static_cast<int>(std::lround(std::clamp(v.shape, -1.0f, 1.0f) * 50)), v.fps);
     std::string all = text;
     if (m.where == MenuNote::Closed) return all;
@@ -340,31 +347,44 @@ std::string writeNote(Visuals const& v, MenuNote const& m) {
 
 bool readNote(std::string_view text, Visuals& v, MenuNote& m) {
     v = {}, m = {};
-    if (text.size() > 400) return false;
+    if (text.size() > 1000) return false;
     Reader r{text};
-    r.number(1, 1), r.skip(';');
+    r.number(1, 999), r.skip(';');
     if (!r.ok) return false;
-    v.on = static_cast<unsigned>(r.number(0, 0, 16));
-    v.theme = r.next(0, static_cast<int>(menu::kThemes.size()) - 1);
-    v.reps = r.next(0, 5), v.held = r.next(-1, 1);
-    v.bell = r.place();
-    v.shape = static_cast<float>(r.next(-50, 50)) / 50;
-    v.fps = r.next(1, 999);
-    if (!r.ok || r.left.empty()) return r.ok;
+    Visuals seen;
+    seen.on = static_cast<unsigned>(r.number(0, 0, 16));
+    int const themes = static_cast<int>(menu::kThemes.size());
+    int theme = r.any(), newer = static_cast<int>(seen.on >> kThemeBits & kMostThemes);
+    if (newer && kFirstThemes + newer <= themes) theme = kFirstThemes + newer - 1;
+    seen.theme = theme >= 0 && theme < themes ? theme : kOldTheme;
+    seen.on &= ~(kMostThemes << kThemeBits);
+    seen.reps = r.next(0, 5), seen.held = r.next(-1, 1);
+    seen.bell = r.place();
+    seen.shape = static_cast<float>(r.next(-50, 50)) / 50;
+    seen.fps = r.next(1, 999);
+    r.finish();
+    if (!r.ok) return false;
+    v = seen;
+    if (r.left.empty()) return true;
     r.skip(';');
-    m.where = static_cast<MenuNote::Where>(r.number(1, 3));
-    m.size = r.next(0, static_cast<int>(menu::kScales.size()) - 1);
-    int flags = r.next(0, 63);
-    m.rightHand = flags & 1, m.flip = flags & 2, m.rainbow = flags & 4, m.outline = flags & 8, m.reading = flags & 16, m.searching = flags & 32;
-    m.at = r.place();
-    m.yaw = static_cast<float>(r.next(-180, 180)) * kPi / 180;
-    m.pitch = static_cast<float>(r.next(-180, 180)) * kPi / 180;
-    m.page = r.next(0, 999), m.pages = r.next(1, 999);
-    m.pressed = r.next(-1, menu::kButtonCount - 1), m.presses = r.next(0, 9);
-    r.skip(';');
-    m.title = r.item(), m.did = r.item();
-    for (auto& row : m.rows) row = r.item();
-    return r.ok && r.left.empty();
+    MenuNote n;
+    n.where = static_cast<MenuNote::Where>(std::clamp(r.number(INT_MIN, INT_MAX), 1, 3));
+    n.size = r.next(0, static_cast<int>(menu::kScales.size()) - 1);
+    int flags = r.any();
+    n.rightHand = flags & 1, n.flip = flags & 2, n.rainbow = flags & 4, n.outline = flags & 8, n.reading = flags & 16, n.searching = flags & 32;
+    n.at = r.place();
+    n.yaw = static_cast<float>(r.next(-180, 180)) * kPi / 180;
+    n.pitch = static_cast<float>(r.next(-180, 180)) * kPi / 180;
+    n.page = r.next(0, 999), n.pages = r.next(1, 999);
+    int pressed = r.any();
+    n.pressed = pressed >= 0 && pressed < menu::kButtonCount ? pressed : -1;
+    n.presses = r.next(0, 9);
+    r.finish(), r.skip(';');
+    n.title = r.item(), n.did = r.item();
+    for (auto& row : n.rows) row = r.item();
+    if (!r.ok || (!r.left.empty() && r.left[0] != ';')) return false;
+    m = n;
+    return true;
 }
 
 void othersFrame(Frame const& f, MenuNote (*yours)(Frame const&)) {
@@ -373,7 +393,6 @@ void othersFrame(Frame const& f, MenuNote (*yours)(Frame const&)) {
     if (hideFromOthers) takeAway(f.time, true);
     else if (f.time < sharedAt || f.time - sharedAt >= kPause) {
         auto text = yourNote(f, yours(f));
-        // Once in a while, make sure that it arrived
         bool check = !text.empty() && (f.time < checkedAt || f.time - checkedAt > 3) && f.time - sharedAt > 1.5;
         if (check) checkedAt = f.time, lost = game::sharedNote() != shared;
         if (text != shared || (check && lost)) share(text, f.time);
@@ -386,27 +405,37 @@ void othersFrame(Frame const& f, MenuNote (*yours)(Frame const&)) {
             auto old = at++;
             if (!now.contains(old->first)) forget(old);
         }
-        unreadable = 0;
         for (auto& [who, text] : now) {
-            auto known = others.find(who);
-            if (known != others.end() && known->second.text == text) continue;
+            auto& o = others[who];
+            if (o.text == text) continue;
             Visuals v;
             MenuNote m;
-            if (!readNote(text, v, m)) { unreadable++; if (known != others.end()) forget(known); continue; }
-            auto& o = others[who];
-            // The first note says what they pressed before you saw them
+            o.clear = readNote(text, v, m);
             if (o.text.empty()) o.menu.presses = m.presses, o.menu.did = m.did;
             o.view.read(m, o.menu, f.time);
             o.text = text, o.visuals = v, o.menu = m;
         }
+        unreadable = static_cast<size_t>(std::count_if(others.begin(), others.end(), [](auto& o) { return !o.second.clear; }));
     }
-    size_t menus = 0;
+    struct Near { float far; int who; game::Body body; };
+    std::vector<Near> menus;
     for (auto& [who, o] : others) {
         auto body = game::body(who);
-        if (!body) continue;
+        if (!body) {
+            if (f.time < o.there || f.time - o.there > kGone) hide(who, o);
+            continue;
+        }
+        o.there = f.time;
+        if (auto rig = game::rigMark(who); rig != o.rig) hide(who, o), o.rig = rig;
         showVisuals(who, o.visuals, *body, f.head.pos, f.dt, f.time);
-        bool show = o.menu.where != MenuNote::Closed && length(body->head.pos - f.head.pos) < kReadable && menus < kMostMenus;
-        if (show) menus++, o.view.draw(o.menu, o.visuals.theme, *body, f.dt, f.time);
+        float far = length(body->head.pos - f.head.pos);
+        if (o.menu.where != MenuNote::Closed && far < kReadable) menus.push_back({far, who, *body});
+        else if (o.view.open()) o.view.close();
+    }
+    std::sort(menus.begin(), menus.end(), [](auto& a, auto& b) { return a.far < b.far; });
+    for (size_t i = 0; i < menus.size(); i++) {
+        auto& o = others[menus[i].who];
+        if (i < kMostMenus) o.view.draw(o.menu, o.visuals.theme, menus[i].body, f.dt, f.time);
         else if (o.view.open()) o.view.close();
     }
 }

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.IO;
 using HyperViper.Steam;
@@ -30,7 +29,6 @@ static class InstallerTests
             var newer = new Installer(new byte[] { 9 }, menu, native); newer.Find(new[] { steam }, null);
             check(newer.Installed && !newer.UpToDate, "an old one looks new"); newer.Install(newer.Now); newer.Install(newer.Now);
             check(newer.UpToDate && Directory.GetFiles(Path.GetDirectoryName(i.Target)).Length == 1, "update leaves files behind");
-            // One takes the other's place
             string folder = Path.GetDirectoryName(i.Target);
             newer.Install(Kind.Menu);
             check(newer.Now == Kind.Menu && newer.UpToDate && newer.Ready(Kind.Menu) && !newer.Ready(Kind.Bot) && Directory.GetFiles(folder).Length == 2 && File.ReadAllBytes(newer.Target)[0] == 5 && File.ReadAllBytes(newer.Native).Length == 2, "switching to the menu");

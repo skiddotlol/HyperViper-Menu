@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// il2cpp.hpp for the Steam version of the game. There the scripts run in Mono, which offers the same things under
-// other names, so everything above this file is the same as on the headset.
 #include "il2cpp.hpp"
 
 #include <windows.h>
@@ -18,7 +15,6 @@ struct MonoType;
 struct MonoSignature;
 struct MonoVTable;
 
-// name, return type, parameters
 #define MONO_API(X)                                                                            \
     X(get_root_domain, MonoDomain*, ())                                                        \
     X(domain_get, MonoDomain*, ())                                                             \
@@ -64,7 +60,7 @@ struct Api {
 #define X(name, ret, args) ret(*name) args = nullptr;
     MONO_API(X)
 #undef X
-    bool (*method_is_generic)(MethodInfo const*) = nullptr;  // Unity's own addition
+    bool (*method_is_generic)(MethodInfo const*) = nullptr;
 } api;
 
 std::vector<MonoImage*> images() {
@@ -74,7 +70,7 @@ std::vector<MonoImage*> images() {
     }, &all);
     return all;
 }
-}  // namespace
+}
 
 namespace il2cpp {
 
@@ -91,7 +87,6 @@ bool init(Lookup lookup) {
 
 Il2CppClass* findClass(char const* image, char const* ns, char const* name) {
     for (bool again : {false, true}) {
-        // The game only loads a file with scripts when it first needs it
         if (again && !steam::load(image)) break;
         for (auto* i : images())
             if (std::string_view(api.image_get_name(i)) == image)
@@ -159,7 +154,7 @@ Result invoke(MethodInfo const* m, Il2CppObject* self, void** args, bool virt) {
     Il2CppObject* exception = nullptr;
     auto* value = api.runtime_invoke(m, self, args, &exception);
     if (!exception) return {true, value};
-    static int logged = 0;  // a failure can repeat every frame, so don't flood the log
+    static int logged = 0;
     if (logged++ < 20) LOGE("%s threw %s", api.method_get_name(m), api.class_get_name(api.object_get_class(exception)));
     return {false, nullptr};
 }
@@ -224,4 +219,4 @@ void Ref::reset() {
 }
 Il2CppObject* Ref::get() const { return handle_ ? api.gchandle_get_target_v2(handle_) : nullptr; }
 
-}  // namespace il2cpp
+}

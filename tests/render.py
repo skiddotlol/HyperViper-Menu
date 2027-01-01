@@ -1,23 +1,21 @@
-"""Draws the .tsv files written by tests.cpp, as seen when looking at the menu."""
 import re, sys
 from PIL import Image, ImageDraw, ImageFont
 
-S, W = 3000, 1440  # drawn at twice the size, then shrunk so edges look smooth
+S, W = 3000, 1440
 for path in sys.argv[1:]:
     rows = [l.rstrip("\n").split("\t") for l in open(path, encoding="utf8")]
-    rows = [r for r in rows if abs(float(r[2])) < 0.5 and abs(float(r[3])) < 0.6]  # only what is on the menu
+    rows = [r for r in rows if abs(float(r[2])) < 0.5 and abs(float(r[3])) < 0.6]
     top = max(0.26, max(float(r[3]) + float(r[6]) / 2 for r in rows if r[0] != "text") + 0.02)
     low = min(-0.26, min(float(r[3]) - float(r[6]) / 2 for r in rows if r[0] != "text") - 0.02)
     H = int((top - low) * S)
     img = Image.new("RGB", (W, H), (60, 75, 90))
     d = ImageDraw.Draw(img)
-    # Furthest front face first, text last
     for r in sorted(rows, key=lambda r: (r[0] == "text", float(r[1]) + float(r[4]) / 2)):
         x, y, z, a, b, c = map(float, r[1:7])
         col = tuple(int(255 * float(v)) for v in r[7:10])
         cx, cy = W / 2 - y * S, (top - z) * S
         if r[0] != "text":
-            if r[0] == "cube" and abs(b - 0.0026) < 1e-5 and abs(c - 0.0085) < 1e-5:  # the magnifying glass's handle, turned 45 degrees
+            if r[0] == "cube" and abs(b - 0.0026) < 1e-5 and abs(c - 0.0085) < 1e-5:
                 w, h = b * S / 2, c * S / 2
                 d.polygon([(cx + (i + j) * 0.70711, cy + (j - i) * 0.70711) for i, j in ((-w, -h), (w, -h), (w, h), (-w, h))], fill=col)
                 continue
@@ -25,7 +23,7 @@ for path in sys.argv[1:]:
             shape([cx - b * S / 2, cy - c * S / 2, cx + b * S / 2, cy + c * S / 2], fill=col)
         else:
             text = re.sub("<[^>]*>", "", r[10])
-            if "|" in text and len(text) > 12:  # a mod's page: lines from the top left
+            if "|" in text and len(text) > 12:
                 step = b * S / (text.count("|") + 1)
                 f = ImageFont.truetype("arial.ttf", int(step / 1.15))
                 for i, part in enumerate(r[10].split("|")):

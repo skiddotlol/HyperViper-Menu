@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The Bot Link page: reads and changes the bot's two settings in HyperViper's own settings file, and reads what the bot
-// says it is doing. The menu in the game notices a change within a second.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,7 +8,7 @@ namespace HyperViper.Steam
 {
     public sealed class BotSettings
     {
-        const string Letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // the same as in plugin/BotLink.cs
+        const string Letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         readonly string file, status;
         public bool On { get; private set; }
         public string Code { get; private set; } = "";
@@ -45,7 +42,6 @@ namespace HyperViper.Steam
             var b = new byte[4]; using (var r = RandomNumberGenerator.Create()) r.GetBytes(b);
             return new string(b.Select(x => Letters[x % Letters.Length]).ToArray());
         }
-        // Every other line stays as it is
         void Write(bool on, string code)
         {
             var lines = Lines(file).ToList();

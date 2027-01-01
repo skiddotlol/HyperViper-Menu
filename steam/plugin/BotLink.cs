@@ -1,13 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// How the headset you play on talks to the bot. Only a headset that knows the pairing code is listened to.
-//
-//   every message:  "HVB2"  type(1)  session(8)  number(4)  content  proof(16)
-//   1 FIND     bot -> everyone at home, once a second until it is paired: "is my headset here?"
-//   2 CONTROL  headset -> bot, every frame
-//   3 STATUS   bot -> headset, 5 times a second: state(1), its player number(4), the last CONTROL it got(4), its lobby
-//
-// The proof is an HMAC-SHA256 made with the code. The session is random each time the bot starts and numbers only go
-// up, so an old message can't be used again. The code itself is never sent.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,12 +17,11 @@ namespace HyperViper
         public Vector3 At; public Quaternion Turn;
         public Pose(Vector3 at, Quaternion turn) { At = at; Turn = turn; }
     }
-    // Where a monkey is. The turn of a hand made here still needs the twist of the game's own hands.
     public struct Monkey { public Pose Body, Head, Left, Right; public bool RealHands; }
 
     public class Control
     {
-        public const byte Jump = 1, Come = 2;  // Come: join my private lobby
+        public const byte Jump = 1, Come = 2;
         public BotMode Mode; public byte Buttons; public Vector2 Stick; public Monkey You; public string Room = "";
     }
 
@@ -41,7 +30,7 @@ namespace HyperViper
         public const int Port = 47811;
         public const byte Find = 1, Control = 2, Status = 3;
         const int Head = 17, Proof = 16;
-        const string Letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // without the ones that look alike
+        const string Letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         static readonly byte[] Magic = Encoding.ASCII.GetBytes("HVB2");
 
         public static string NewCode()
@@ -57,7 +46,7 @@ namespace HyperViper
             return true;
         }
         public static byte[] Random(int n) { var b = new byte[n]; using (var r = RandomNumberGenerator.Create()) r.GetBytes(b); return b; }
-        public static byte[] Key(string code)  // slow on purpose, so codes can't be tried quickly
+        public static byte[] Key(string code)
         {
             var k = Encoding.ASCII.GetBytes("HyperViper Bot " + code);
             using (var sha = SHA256.Create()) for (int i = 0; i < 20000; i++) k = sha.ComputeHash(k);
@@ -94,7 +83,6 @@ namespace HyperViper
             return true;
         }
 
-        // The headset times the way there and back with `echo`, and finds this monkey in its lobby with `player`
         public static byte[] Report(byte state, int player, uint echo, string room)
         {
             var s = new MemoryStream(); var w = new BinaryWriter(s);
@@ -114,7 +102,7 @@ namespace HyperViper
             w.Write((byte)room.Length); w.Write(room);
             return s.ToArray();
         }
-        public static Control ReadControl(byte[] d)  // null if anything in it makes no sense
+        public static Control ReadControl(byte[] d)
         {
             if (d == null || d.Length < 123 || d[0] > (byte)BotMode.Race || d.Length != 123 + d[122] || d[122] > 12) return null;
             var f = new float[30];
@@ -130,7 +118,6 @@ namespace HyperViper
                 if (Math.Abs(q.LengthSquared() - 1) > 0.1f) return null;
                 pose[i] = new Pose(new Vector3(f[k], f[k + 1], f[k + 2]), Quaternion.Normalize(q));
             }
-            // Hands can't be further away than arms are long
             for (int i = 1; i < 4; i++) if ((pose[i].At - pose[0].At).Length() > 8) return null;
             var stick = new Vector2(f[0], f[1]);
             if (stick.Length() > 1) stick = Vector2.Normalize(stick);
@@ -146,7 +133,6 @@ namespace HyperViper
         }
     }
 
-    // The bot's side. It asks first and only ever answers, so Windows doesn't need to open anything.
     public sealed class BotLink : IDisposable
     {
         public const double Lost = 1.0, Forget = 10.0;
@@ -167,7 +153,6 @@ namespace HyperViper
         }
         public bool Connected(double now) => Latest != null && now - heard < Lost;
 
-        // Call it every frame
         public void Update(double now, byte state, int player = -1, string room = "")
         {
             if (socket == null) { if (now - asked > 5) { asked = now; Open(); } return; }
@@ -175,7 +160,7 @@ namespace HyperViper
             {
                 EndPoint from = new IPEndPoint(IPAddress.Any, 0); int n;
                 try { if (socket.Available == 0) break; n = socket.ReceiveFrom(buffer, ref from); }
-                catch (SocketException) { continue; }  // someone it asked isn't there
+                catch (SocketException) { continue; }
                 var m = new byte[n]; Array.Copy(buffer, m, n);
                 Take(m, (IPEndPoint)from, now);
             }
@@ -199,7 +184,7 @@ namespace HyperViper
         {
             foreach (var a in Everyone()) Send(Wire.Find, new byte[0], new IPEndPoint(a, port));
         }
-        static IEnumerable<IPAddress> Everyone()  // the address that reaches all devices of each home network
+        static IEnumerable<IPAddress> Everyone()
         {
             var all = new List<IPAddress> { IPAddress.Loopback };
             try
@@ -218,7 +203,7 @@ namespace HyperViper
                     }
                 }
             }
-            catch (Exception) { }  // some systems can't list them
+            catch (Exception) { }
             if (all.Count == 1) all.Add(IPAddress.Broadcast);
             return all;
         }

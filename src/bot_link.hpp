@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The headset's side of the connection to your bot, the Steam version of the game. The messages are described in
-// steam/plugin/BotLink.cs. Both sides prove that they know the pairing code, and the code itself is never sent.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -20,16 +17,15 @@ inline constexpr uint16_t kPort = 47811;
 enum Type : uint8_t { kFind = 1, kControl = 2, kStatus = 3 };
 enum class Mode : uint8_t { Stop, Human, Drive, Follow, Copy, Mirror, Ride, Dance, Record, Race };
 enum Buttons : uint8_t { kJump = 1, kCome = 2 };
-enum State : uint8_t { kNone = 0, kReady = 1, kLocked = 2, kNoRoom = 3 };  // where the bot is
+enum State : uint8_t { kNone = 0, kReady = 1, kLocked = 2, kNoRoom = 3 };
 
 struct Control {
     Mode mode = Mode::Stop;
     uint8_t buttons = 0;
     Vec2 stick;
     Pose body, head, left, right;
-    std::string room;    // where the bot should come to
+    std::string room;
 };
-// Where the bot is and which player it is there
 struct Report { State state = kNone; int32_t actor = -1; std::string room; };
 struct Message { Type type; Session session; uint32_t number; Bytes content; };
 
@@ -47,13 +43,12 @@ public:
     ~Link() { close(); }
     Link(Link const&) = delete;
     Link& operator=(Link const&) = delete;
-    // Every frame. `clock` is the time of day in seconds, `now` any time that only goes forward.
     void update(double now, double clock, Control const& c);
     void close();
     bool connected(double now) const { return now - heard_ < 1.5; }
     State state(double now) const { return connected(now) ? report_.state : kNone; }
     Report const& report() const { return report_; }
-    float delay() const { return delay_; }  // seconds from you to the bot
+    float delay() const { return delay_; }
     bool failed() const { return failed_; }
 
 private:
@@ -63,7 +58,7 @@ private:
     intptr_t socket_ = -1;
     bool failed_ = false, found_ = false;
     Session session_{};
-    uint32_t address_ = 0, sent_ = 0, last_ = 0;  // `address_` as it is on the wire
+    uint32_t address_ = 0, sent_ = 0, last_ = 0;
     uint16_t to_ = 0;
     double heard_ = -100, asked_ = -100, told_ = -100, tried_ = -100;
     Report report_;
@@ -73,4 +68,4 @@ private:
     size_t next_ = 0;
 };
 
-}  // namespace botlink
+}

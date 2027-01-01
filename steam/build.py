@@ -1,9 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Builds HyperViper for the Steam version: python steam/build.py [game folder]
-Makes HyperViper Steam Launcher.exe in build/steam. It has two mods inside, and puts one of them in the game:
-  Steam Menu   src/ as a Windows file, HyperViper.native, and steam/menu/, which loads it
-  Bot Remote   steam/plugin/
-Needs g++ (MinGW-w64), the .NET SDK, and the game with BepInEx: the mods are compiled against your own copy of both."""
 import base64, os, re, shutil, struct, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,7 +19,6 @@ def compiler():
 
 
 def compile(kind, out, sources, references, *more):
-    # deterministic and pathmap: no names of folders on this PC end up inside
     r = subprocess.run(["dotnet", str(compiler()), "-nologo", "-noconfig", "-nostdlib", "-langversion:9", "-optimize", "-debug-", "-deterministic", f"-pathmap:{HERE}=/steam",
                         "-warn:4", "-nowarn:1701,1702", f"-target:{kind}", f"-out:{out}", *more, *(f"-r:{x}" for x in references), *map(str, sources)], capture_output=True, text=True)
     print(r.stdout.replace(str(HERE), "steam").strip() or f"{Path(out).name}: {Path(out).stat().st_size // 1024} KB")
@@ -34,12 +27,11 @@ def compile(kind, out, sources, references, *more):
 
 
 def native():
-    """The menu itself: the same source as the headset's, with src/mono.cpp and src/entry_steam.cpp for this game."""
     root, made = HERE.parent, OUT / "o"
     made.mkdir(exist_ok=True)
     gcc = shutil.which("g++") or sys.exit("g++ wasn't found. Get MinGW-w64, for example from winlibs.com, and add its bin folder to PATH")
     names = [n for n in re.search(r"mod-common OBJECT ([^)]*)", (root / "CMakeLists.txt").read_text())[1].split() if n != "src/il2cpp.cpp"] + ["src/mono.cpp", "src/steam.cpp", "src/entry_steam.cpp"]
-    flags = ["-std=c++20", "-O2", "-DNDEBUG", "-DHV_STEAM", "-DHV_FORCE_ALLOW_ALL_LOBBIES=1", "-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS", "-fvisibility=hidden", f"-ffile-prefix-map={root}=/src"]
+    flags = ["-std=c++20", "-O2", "-DNDEBUG", "-DHV_STEAM", "-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS", "-fvisibility=hidden", f"-ffile-prefix-map={root}=/src"]
 
     def one(name):
         o = made / (Path(name).stem + ".o")
@@ -63,7 +55,6 @@ def plugins(number, order):
         sys.exit("Gorilla Tag with BepInEx wasn't found. Give its folder: python steam/build.py <folder>")
     skip = {"System.Numerics.Vectors.dll"}
     references = [p for p in sorted(managed.glob("*.dll")) if p.name not in skip] + [GAME / "BepInEx/core" / n for n in ("BepInEx.dll", "0Harmony.dll")]
-    # BepInEx only takes numbers with dots, so it gets the order and the log says the build
     made = OUT / "build.cs"
     made.write_text(f'namespace HyperViper {{ static class Build {{ public const string Number = "{number}", Order = "{order}.0"; }} }}\n')
     for name, source, more in (("bot", "plugin", []), ("menu", "menu", ["-unsafe"])):
@@ -75,7 +66,6 @@ def launcher(number, order):
     names = ("mscorlib", "System", "System.Core", "System.Drawing", "System.Windows.Forms")
     icon = HERE / "launcher/icon.ico"
     exe = OUT / "HyperViper Steam Launcher.exe"
-    # Its build, and where it finds updates and the key they are signed with
     version, place = OUT / "version.cs", OUT / "update.txt"
     version.write_text(f'[assembly: System.Reflection.AssemblyVersion("{order}.0.0")]\n')
     name, key = publish.repository(), publish.public_numbers(hv.signing_key())
@@ -84,7 +74,7 @@ def launcher(number, order):
     def make(*more):
         compile("winexe", exe, [*sorted((HERE / "launcher").glob("*.cs")), version], [FRAMEWORK / f"{n}.dll" for n in names],
                 *(f"-resource:{OUT / n},{n}" for n in ("bot/HyperViper.dll", "menu/HyperViper.dll", "menu/HyperViper.native")), f"-resource:{place},update.txt", f"-win32manifest:{HERE / 'launcher/app.manifest'}", "-platform:anycpu", *more)
-    if not icon.is_file():  # the launcher draws its own icon. An .ico is a small header with a PNG after it
+    if not icon.is_file():
         make()
         png = OUT / "icon.png"
         subprocess.run([str(exe), "--logo", str(png)], check=True)
@@ -98,7 +88,6 @@ def launcher(number, order):
 if __name__ == "__main__":
     for n in ("bot", "menu"):
         (OUT / n).mkdir(parents=True, exist_ok=True)
-    # The headset's menu is compiled first: both have the same build number and time
     menu = hv.Builder(HERE.parent)
     menu.refresh()
     if menu.state != "ready":

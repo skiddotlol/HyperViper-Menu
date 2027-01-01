@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Runs the real menu and mods against a simulated game, on a PC. See README.md.
 #include <cstring>
 #include <algorithm>
 #include <cstdio>
@@ -28,13 +26,12 @@
 
 static int failures = 0;
 #ifdef HV_STEAM
-constexpr int kExtra = 1;  // Keyboard Fly
+constexpr int kExtra = 1;
 #else
 constexpr int kExtra = 0;
 #endif
 #define CHECK(x) ((x) ? void() : (failures++, void(std::printf("FAILED line %d: %s\n", __LINE__, #x))))
 
-// ---- Simulated game ----
 struct Il2CppObject { bool alive = true, visible = true, isText = false, isModel = false; game::PanelMesh mesh; game::Picture const* picture = nullptr; game::Bone on = game::Bone::World; int whose = 0; game::Shape shape = game::Shape::Cube; Pose pose; Vec3 size; Color color; std::string text; };
 static std::set<Il2CppObject*> live;
 namespace il2cpp {
@@ -42,7 +39,7 @@ Ref::Ref(Il2CppObject* o) : handle_(reinterpret_cast<uintptr_t>(o)) {}
 Ref& Ref::operator=(Ref&& o) noexcept { if (this != &o) { handle_ = o.handle_; o.handle_ = 0; } return *this; }
 void Ref::reset() { handle_ = 0; }
 Il2CppObject* Ref::get() const { return reinterpret_cast<Il2CppObject*>(handle_); }
-}  // namespace il2cpp
+}
 
 namespace sim {
 LobbyInfo lobby{true, true, "forest;DEFAULT;Infection;;"};
@@ -57,25 +54,23 @@ float rate = 90;
 std::vector<float> rates{72, 80, 90, 120};
 int clicks = 0, leaves = 0, changes = 0;
 std::set<game::Need> missing;
-game::RigPose rig{{}, {}, {}, {}, euler(0, 0, 90), euler(0, 0, -90)};  // your monkey, as others see it
-std::vector<std::pair<int, bool>> heard;  // sounds: number, left hand
+game::RigPose rig{{}, {}, {}, {}, euler(0, 0, 90), euler(0, 0, -90)};
+std::vector<std::pair<int, bool>> heard;
 bool micThere = true, recording = true, echo = false;
 int restarts = 0;
 game::MicQuality mic{16000, 20000};
-bool rigFirst = true;  // whether the game poses your monkey before or after it moves you
+bool rigFirst = true;
 int jumps = 0;
-float wallAt = -1;  // something this close in every direction, facing wallNormal
+float wallAt = -1;
 Vec3 wallNormal{0, 1, 0};
-// Body tracking, like GorillaIK: your torso's real direction, stored compared to your monkey's
 bool tracking = false, bending = false, bendFirst = false;
 Quat torso;
 game::Torso bend;
-Quat seenTorso() { return rig.body.rot * (bending ? bend.body : Quat{}); }  // what everyone sees
+Quat seenTorso() { return rig.body.rot * (bending ? bend.body : Quat{}); }
 size_t peak = 0;
 int otherActor = -1;
-std::optional<game::RigPose> other;  // how your bot is shown
-struct { bool made = false, visible = false, works = true; Pose pose; float scale = 1; game::PanelMesh mesh; } panel;  // the ImGui Menu
-// Your monkey's joints, with the arms hanging down
+std::optional<game::RigPose> other;
+struct { bool made = false, visible = false, works = true; Pose pose; float scale = 1; game::PanelMesh mesh; } panel;
 Pose bones[]{{{0, 1.6f, 0}, {}},
     {{-0.1299f, 1.5640f, -0.0106f}, {-0.1202f, 0.0034f, 0.9843f, 0.1294f}},
     {{-0.2336f, 1.1714f, -0.0206f}, {0.9645f, -0.0794f, -0.2196f, 0.1234f}},
@@ -85,8 +80,7 @@ Pose bones[]{{{0, 1.6f, 0}, {}},
     {{0.2714f, 0.8061f, 0.0836f}, {0.0247f, -0.1005f, -0.9659f, 0.2374f}}};
 bool boned = true, snow = false, leavesHidden = false, quiet = false, bare = false, monkeyHidden = false, skyPainted = false, follows = true;
 float voice = 0.05f;
-// The other players in the lobby, and the note you share with them
-struct Player { std::string note; game::Body body; std::array<Pose, 7> bones; float voice = 0; bool bodyHidden = false; };
+struct Player { std::string note; game::Body body; std::array<Pose, 7> bones; float voice = 0; bool bodyHidden = false, there = true; int rig = 1; };
 std::map<int, Player> players;
 std::string note;
 std::vector<game::Projectile> throwables{{"SnowballProjectile", "SnowballProjectile(Clone)"}, {"WaterBalloon", "WaterBalloonProjectile"}, {"Rock", "LavaRockProjectile"}, {"Rock2", "LavaRock_Projectile"}};
@@ -103,10 +97,10 @@ std::vector<std::pair<int, bool>> tags;
 bool meTagged = false;
 int touches = 0;
 bool oneIt = false, noTagging = false;
-int sent = 0;           // messages to the game's server
-bool stuck = false;     // it doesn't take the note away
+int sent = 0;
+bool stuck = false;
 void (*posed)() = nullptr;
-}  // namespace sim
+}
 
 namespace game {
 void setSnow(bool on) { sim::snow = on; sim::changes++; }
@@ -121,7 +115,8 @@ void hideMonkey(bool on, int who) {
 float voice(int who) { return who == kMe ? sim::voice : sim::players.at(who).voice; }
 void shareNote(std::string const& note) { if (sim::lobby.inRoom == true) sim::sent++; if (!sim::stuck) sim::note = note; }
 std::string sharedNote() { return sim::note; }
-std::optional<Body> body(int who) { return sim::players.contains(who) ? std::optional(sim::players[who].body) : std::nullopt; }
+uintptr_t rigMark(int who) { return sim::players.contains(who) && sim::players[who].there ? static_cast<uintptr_t>(sim::players[who].rig) : 0; }
+std::optional<Body> body(int who) { return sim::players.contains(who) && sim::players[who].there ? std::optional(sim::players[who].body) : std::nullopt; }
 std::vector<Note> notes() {
     std::vector<Note> all;
     for (auto& [who, p] : sim::players) if (!p.note.empty()) all.push_back({who, p.note});
@@ -193,7 +188,7 @@ Vec3 velocity() { return sim::vel; }
 void setVelocity(Vec3 v) { sim::vel = v; sim::changes++; }
 Vec3 position() { return sim::pos; }
 void setPosition(Vec3 p) {
-    if (length(p - sim::pos) > 2) sim::vel = {};  // like the game's own teleport
+    if (length(p - sim::pos) > 2) sim::vel = {};
     sim::pos = p;
     sim::changes++;
 }
@@ -254,7 +249,7 @@ void playClick(int, float) { sim::clicks++; }
 void playGameSound(int id, bool left, float v) { sim::heard.emplace_back(id, left); sim::changes++; CHECK(id >= 0 && id < 340 && v <= 0.6f); }
 std::optional<bool> micRecording() { return sim::micThere ? std::optional(sim::recording) : std::nullopt; }
 void setMicRecording(bool on) { sim::recording = on; }
-void restartMic() { sim::recording = true; sim::restarts++; }  // the real one starts it again too
+void restartMic() { sim::recording = true; sim::restarts++; }
 void setMicEcho(bool on) { sim::echo = on; }
 std::optional<MicQuality> micQuality() { return sim::micThere ? std::optional(sim::mic) : std::nullopt; }
 void setMicQuality(MicQuality q) { sim::mic = q; sim::changes++; }
@@ -299,10 +294,9 @@ bool Panel::alive() const { return sim::panel.made; }
 void Panel::setMesh(PanelMesh const& m) { sim::panel.mesh = m; }
 void Panel::setPose(Pose p, float scale) { sim::panel.pose = p, sim::panel.scale = scale; }
 void Panel::setVisible(bool on) { sim::panel.visible = on; }
-}  // namespace game
+}
 
 static double now = 1;
-// Like VRRig.PostTick: from your headset, but the head's place also depends on how it was turned last time
 static game::RigPose naturalRig(Quat headBefore) {
     Pose head{sim::head.pos + rotate(headBefore, {0, 0.1f, 0}), sim::head.rot};
     return {{sim::head.pos, yaw(yawOf(sim::head.rot))}, head, {sim::left.pos, sim::left.rot * sim::rig.leftTwist},
@@ -317,18 +311,16 @@ static void bend() { if (!beforeBend()) game::trackTorso(); }
 static float difference(game::RigPose const& a, game::RigPose const& b) {
     float most = 0;
     for (auto p : {&game::RigPose::body, &game::RigPose::head, &game::RigPose::left, &game::RigPose::right})
-        // The game shows only how the head is turned, not where it is
         most = std::max({most, p == &game::RigPose::head ? 0 : length((a.*p).pos - (b.*p).pos), angleBetween((a.*p).rot, (b.*p).rot) / 57});
     return most;
 }
 static float rigOff() {
     float torso = sim::tracking ? angleBetween(sim::seenTorso(), sim::torso) / 57 : 0;
     return std::max(torso, difference(sim::rig, naturalRig(sim::head.rot)));
-}  // 0 = posed normally
+}
 static void frames(int n) {
     for (int i = 0; i < n; i++) {
         now += 1 / 72.0;
-        // The real game writes both speeds every frame, before it moves you
         sim::tunes[0] = sim::gameSpeed;
         sim::tunes[1] = 1.1f;
         sim::slip = false;
@@ -359,22 +351,21 @@ static std::string rowText(int button) {
     for (auto* o : live) {
         if (!o->isText || !o->visible) continue;
         Vec3 off = rotate(inverse(sim::left.rot), o->pose.pos - sim::left.pos) - menu::label(button).pos * scale;
-        // A button that was just pressed is pushed in a little
         if (std::fabs(off.y) < 1e-4f && std::fabs(off.z) < 1e-4f && off.x < 1e-4f && off.x > -0.0031f * scale) return o->text;
     }
     return "";
 }
-static void dump(char const* file) {  // for tests/render.py
+static void dump(char const* file) {
     std::ofstream out(file);
     Quat back = inverse(sim::left.rot);
     for (auto* o : live) {
         if (!o->visible) continue;
         Vec3 p = rotate(back, o->pose.pos - sim::left.pos);
         std::string words = o->text;
-        if (words.find('\n') != words.npos && std::fabs(p.x - 0.064f) > 0.001f) continue;  // the enabled mods list
+        if (words.find('\n') != words.npos && std::fabs(p.x - 0.064f) > 0.001f) continue;
         for (size_t at; (at = words.find('\n')) != words.npos;) words.replace(at, 1, "|");
         Vec3 s = o->size;
-        if (o->shape == game::Shape::Column) s = {s.y * 2, s.x, s.z};  // turned to face you
+        if (o->shape == game::Shape::Column) s = {s.y * 2, s.x, s.z};
         out << (o->isText ? "text" : o->shape == game::Shape::Cube ? "cube" : "round") << '\t'
             << p.x << '\t' << p.y << '\t' << p.z << '\t' << s.x << '\t' << s.y << '\t'
             << s.z << '\t' << o->color.r << '\t' << o->color.g << '\t' << o->color.b << '\t' << words << '\n';
@@ -397,11 +388,9 @@ static void testLobby() {
     CHECK(lobby({true, true, {}}) == Lobby::Private);
     CHECK(lobby({true, false, "forest;MODDED_DEFAULT;Infection;;"}) == Lobby::Modded);
     CHECK(lobby({true, false, "forest;DEFAULT;MODDED_Infection;;"}) == Lobby::Modded);
-    // Marker in the wrong field, or an unexpected format, must not unlock anything
     CHECK(lobby({true, false, "forest;DEFAULT;Infection;MODDED_;"}) == Lobby::Public);
     CHECK(lobby({true, false, "MODDED_;DEFAULT;Infection;;"}) == Lobby::Public);
     CHECK(lobby({true, false, "MODDED_"}) == Lobby::Public);
-    // Failed lookups stay locked
     CHECK(lobby({true, {}, normal}) == Lobby::Unknown);
     CHECK(lobby({true, false, {}}) == Lobby::Unknown);
     CHECK(!modsAllowed(Lobby::Unknown) && !modsAllowed(Lobby::Public) && modsAllowed(Lobby::NotInRoom));
@@ -410,11 +399,11 @@ static void testLobby() {
 }
 
 static void testLayout() {
-    CHECK(length(rotate(menu::kTextRot, {0, 0, -1}) - Vec3{1, 0, 0}) < 1e-5f);  // text faces out
-    CHECK(length(rotate(menu::kTextRot, {0, 1, 0}) - Vec3{0, 0, 1}) < 1e-5f);   // and is upright
-    CHECK(length(rotate(menu::kTextRot, {1, 0, 0}) - Vec3{0, -1, 0}) < 1e-5f);  // reading towards "next"
+    CHECK(length(rotate(menu::kTextRot, {0, 0, -1}) - Vec3{1, 0, 0}) < 1e-5f);
+    CHECK(length(rotate(menu::kTextRot, {0, 1, 0}) - Vec3{0, 0, 1}) < 1e-5f);
+    CHECK(length(rotate(menu::kTextRot, {1, 0, 0}) - Vec3{0, -1, 0}) < 1e-5f);
     for (int a = 0; a < menu::kButtonCount; a++)
-        for (int b = 0; b < a; b++) {  // no two buttons overlap
+        for (int b = 0; b < a; b++) {
             auto p = menu::box(a), q = menu::box(b);
             CHECK(std::fabs(p.pos.y - q.pos.y) >= (p.size.y + q.size.y) / 2 - 1e-5f ||
                   std::fabs(p.pos.z - q.pos.z) >= (p.size.z + q.size.z) / 2 - 1e-5f);
@@ -423,15 +412,14 @@ static void testLayout() {
     CHECK(length(forward(lookAlong({-1, -0.5f, -3})) - normalized({-1, -0.5f, -3})) < 1e-5f);
 }
 
-// Opens every page of every category and presses every button.
 static void testEveryMod() {
     auto& all = categories();
     size_t total = 0, dead = 0;
     sim::in.y = true;
-    frames(16);  // until it has finished opening
+    frames(16);
     std::set<std::string> names;
     for (size_t c = 0; c < all.size(); c++) {
-        int at = int(c) + 1;  // the Enabled tab comes first
+        int at = int(c) + 1;
         for (int p = 0; p < at / menu::kRows; p++) touch(menu::kNext);
         CHECK(rowText(at % menu::kRows) == all[c].name);
         touch(at % menu::kRows);
@@ -442,16 +430,15 @@ static void testEveryMod() {
             if (m && m % menu::kRows == 0) touch(menu::kNext);
             int row = int(m) % menu::kRows;
             CHECK(rowText(row) == mod.label());
-            if (all[c].alwaysAllowed || all[c].name == "Bot") continue;  // testBot has a bot for these
+            if (all[c].alwaysAllowed || all[c].name == "Bot") continue;
             std::string before = mod.label();
             sim::in = {};
-            frames(2);  // menu closed, so only things made by mods are counted
+            frames(2);
             size_t objects = live.size();
             touch(row);
             if (mod.kind == Mod::Choice) { CHECK(mod.label() != before); continue; }
             if (mod.kind == Mod::Action) continue;
             CHECK(mod.enabled);
-            // Use each control on its own, then all together, while moving, falling and landing
             game::Input const uses[]{
                 {.leftGrab = true}, {.rightGrab = true}, {.leftGrab = true, .rightGrab = true}, {.x = true}, {.a = true}, {.b = true},
                 {.leftTrigger = 1}, {.rightTrigger = 1}, {.rightGrab = true, .rightTrigger = 1},
@@ -470,7 +457,6 @@ static void testEveryMod() {
                 frames(30);
                 made = made || (!use.y && live.size() > objects);
             }
-            // Helpers only change how another mod works, so they have no effect alone
             std::set<std::string> const helpers{"Use Triggers Instead", "Platforms Stay 5 Seconds", "Rainbow Platforms", "Rainbow Trails",
                 "Platform Outlines", "Non-Sticky Platforms", "Platform Gravity"};
             if (sim::changes == changes && !made && !mod.on) { dead++; std::printf("no effect: %s\n", mod.name.c_str()); }
@@ -481,13 +467,12 @@ static void testEveryMod() {
         }
         for (int p = 0; p < menu::Navigator::pages(int(all[c].mods.size())); p++) if (rowText(menu::kBack) == "Return") break;
         touch(menu::kBack);
-        // Going back returns to the page we came from; wrap round to the first
         while (rowText(0).rfind("Enabled", 0) != 0) touch(menu::kNext);
     }
     CHECK(dead == 0);
     CHECK(restored());
     std::printf("%zu categories, %zu mods and settings\n", all.size(), total);
-    CHECK(total == 463 + kExtra);  // README.md says how many
+    CHECK(total == 464 + kExtra);
 }
 
 static void enableAll() {
@@ -506,10 +491,9 @@ static bool anyOn() {
 static void testLock() {
     sim::in = {true, true, true, false, true, true, 1, 1, {1, 1}, {1, 1}};
     enableAll();
-    frames(72 * 20);  // 20 seconds of everything at once
+    frames(72 * 20);
     std::printf("most objects at once: %zu\n", sim::peak);
     CHECK(sim::peak < 900);
-    // Every way of losing permission must switch everything off and undo it at once
     LobbyInfo const denied[]{{true, false, "forest;DEFAULT;Infection;;"}, {true, false, "forest;DEFAULT;Casual;;"}, {}, {true, {}, {}}, {true, false, {}}};
     for (auto const& lobby : denied) {
         sim::lobby = {true, true, "x"};
@@ -524,7 +508,6 @@ static void testLock() {
         frames(72);
         CHECK(sim::changes == changes && live.empty());
     }
-    // In a public lobby the buttons do nothing, except menu settings
     sim::lobby = denied[0];
     sim::in = {};
     touch(1);
@@ -535,10 +518,10 @@ static void testLock() {
     touch(menu::kBack);
     sim::lobby = {true, true, "x"};
     frames(2);
-    CHECK(anyOn());  // leaving the public lobby brings them back
+    CHECK(anyOn());
     sim::lobby = {false, {}, {}};
     frames(2);
-    CHECK(anyOn());  // and they work outside a lobby
+    CHECK(anyOn());
     turnAllOff();
     CHECK(!anyOn() && restored());
     sim::lobby = {true, true, "x"};
@@ -546,7 +529,6 @@ static void testLock() {
     CHECK(!anyOn());
 }
 
-// The mod's own shapes as they'd be drawn, for tests/render_models.py
 static void dumpModels(char const* file) {
     std::ofstream out(file, std::ios::binary);
     for (auto* o : live) {
@@ -590,7 +572,6 @@ static void testVisual() {
     frames(3);
     auto* bell = modelOn(Bone::World, 5000);
     CHECK(bell && words("Grab me") != "" && !modelOn(Bone::Torso, 100));
-    // Gripping far away from it does nothing
     sim::bones[6].pos = {1.5f, 1, 0};
     sim::in.rightGrab = true;
     frames(3);
@@ -603,7 +584,7 @@ static void testVisual() {
     frames(2);
     CHECK(modelOn(Bone::RightHand, 5000) == bell && words("Curl") != "");
     auto lift = [&] { move(1.0f); frames(12); move(1.55f); frames(12); };
-    move(1.35f), frames(4);  // not low enough to count again after each lift
+    move(1.35f), frames(4);
     for (int i = 1; i <= 7; i++) {
         lift();
         int reps = std::min(i, 5);
@@ -611,13 +592,12 @@ static void testVisual() {
         auto* body = modelOn(Bone::Torso, 5000);
         CHECK(body);
         if (i == 1) CHECK(body && body->mesh.at.size() == body->mesh.uv.size());
-        move(1.4f), frames(6), move(1.55f), frames(6);  // half a lift
+        move(1.4f), frames(6), move(1.55f), frames(6);
         CHECK(words(reps == 5 ? "MAX" : (std::to_string(reps) + " / 5").c_str()) != "");
     }
     frames(200);
     auto* body = modelOn(Bone::Torso, 5000);
     CHECK(body);
-    // Every point stays near your body, and both sides match while the arms do
     float most = 0, widest[2]{};
     for (auto p : body->mesh.at) {
         most = std::max(most, length(p));
@@ -626,14 +606,13 @@ static void testVisual() {
     }
     std::printf("muscles reach %.2f m, %.3f and %.3f wide\n", most, widest[0], widest[1]);
     CHECK(most < 1 && std::fabs(widest[0] - widest[1]) < 0.02f && widest[0] > 0.25f);
-    for (auto uv : body->mesh.uv) CHECK(uv.y > 0.5f && uv.y < 1 && uv.x > 0 && uv.x < 0.25f);  // only skin
+    for (auto uv : body->mesh.uv) CHECK(uv.y > 0.5f && uv.y < 1 && uv.x > 0 && uv.x < 0.25f);
     auto look = [&](char const* file, Pose from) { Pose old = sim::head; sim::head = from; frames(2); dumpModels(file); sim::head = old; };
     Pose rested = sim::bones[6];
     sim::bones[6] = hand;
     look("muscles-front.bin", {{0, 1.6f, 2.2f}, yaw(kPi)});
     look("muscles-back.bin", {{0, 1.6f, -2.2f}, {}});
     look("muscles-side.bin", {{-1.6f, 1.7f, 1.5f}, yaw(kPi * 0.75f)});
-    // The biceps swells when you bend your arm
     auto front = [&] { return modelOn(Bone::Torso, 5000)->mesh.at; };
     auto straight = front();
     Pose arm = sim::bones[2];
@@ -645,7 +624,6 @@ static void testVisual() {
     CHECK(swell > 0.008f && swell < 0.05f);
     sim::bones[2] = arm;
     sim::bones[6] = rested;
-    // It stays in your hand until you let go, then hovers, and follows when you walk away
     sim::in.rightGrab = false;
     frames(3);
     CHECK(modelOn(Bone::World, 5000));
@@ -653,12 +631,11 @@ static void testVisual() {
     frames(200);
     CHECK(length(modelOn(Bone::World, 5000)->pose.pos - sim::head.pos) < 1.4f);
     sim::head.pos.x -= 6;
-    // Workout Monkey is the other way to get muscles, so it takes over
     click("Workout Monkey");
     frames(2);
     CHECK(!modNamed("Weight Monkey").enabled && !modelOn(Bone::World, 5000));
     auto points = [&] { return modelOn(Bone::Torso, 5000)->mesh.at; };
-    auto apart = [&](std::vector<Vec3> const& a, std::vector<Vec3> const& b) {  // how far the skin moved, on average, in mm
+    auto apart = [&](std::vector<Vec3> const& a, std::vector<Vec3> const& b) {
         float sum = 0;
         for (size_t i = 0; i < a.size(); i++) sum += length(a[i] - b[i]);
         return sum * 1000 / static_cast<float>(a.size());
@@ -667,7 +644,6 @@ static void testVisual() {
     Vec3 was = sim::vel;
     auto start = points();
     look("workout-0.bin", {{0, 1.6f, 2.2f}, yaw(kPi)});
-    // Standing still or flying doesn't count
     sim::vel = {}, sim::touching = true;
     frames(300);
     sim::touching = false;
@@ -675,12 +651,11 @@ static void testVisual() {
     sim::vel = {5, 0, 0};
     frames(72 * 30);
     CHECK(apart(points(), start) < 0.05f);
-    // Running does, in small steps: first slimmer, then normal for a while, then muscles
     auto last = points(), slim = last, normal = last;
     float jump = 0;
     for (int second = 1; second <= 170; second++) {
         for (int i = 0; i < 72; i++) {
-            sim::vel = {5, 0, 0}, sim::touching = i % 30 == 0;  // a hand on the ground now and then
+            sim::vel = {5, 0, 0}, sim::touching = i % 30 == 0;
             frames(1);
             auto next = points();
             for (size_t k = 0; k < next.size(); k += 7) jump = std::max(jump, length(next[k] - last[k]));
@@ -695,7 +670,6 @@ static void testVisual() {
     std::printf("workout: %.1f mm slimmer, then %.1f mm of muscle, at most %.2f mm in a frame\n", lost, won, jump * 1000);
     CHECK(lost > 3 && won > 8 && half > lost * 0.2f && half < lost * 0.8f && jump < 0.002f);
     sim::vel = was, sim::touching = false;
-    // No Limb Mode replaces it, and it starts over next time
     click("No Limb Mode");
     frames(2);
     CHECK(!modNamed("Workout Monkey").enabled && !modelOn(Bone::Torso, 100) && sim::monkeyHidden);
@@ -704,16 +678,14 @@ static void testVisual() {
     frames(2);
     CHECK(apart(points(), start) < 0.05f);
     click("Workout Monkey");
-    frames(1);  // the list of enabled mods goes too
+    frames(1);
     CHECK(live.empty() && restored());
-    // Starting again begins with a normal body, also when the game can't call back after bending
     sim::follows = false;
     click("Weight Monkey");
     frames(5);
     CHECK(words("Grab me") != "" && !modelOn(Bone::Torso, 100));
     click("Weight Monkey");
     sim::follows = true;
-    // Without your monkey's bones nothing is drawn wrong
     sim::boned = false;
     for (auto* n : {"Weight Monkey", "Info Watch"}) click(n);
     frames(5);
@@ -726,7 +698,7 @@ static void testVisual() {
     Pose wrist = sim::bones[3];
     CHECK(std::any_of(live.begin(), live.end(), [](auto* o) { return o->text.find("FPS") != o->text.npos; }));
     for (auto* o : live) if (o->text.find("FPS") != o->text.npos) {
-        Vec3 out = rotate(inverse(wrist.rot), rotate(o->pose.rot, {0, 0, -1}));  // it faces away from the palm
+        Vec3 out = rotate(inverse(wrist.rot), rotate(o->pose.rot, {0, 0, -1}));
         CHECK(length(out - Vec3{1, 0, 0}) < 1e-3f);
     }
     look("watch.bin", {wrist.pos + rotate(wrist.rot, {0.35f, 0, -0.05f}), lookAlong(rotate(wrist.rot, {-1, 0, 0}))});
@@ -752,7 +724,6 @@ static void testPredictions() {
     for (auto& c : categories()) for (auto& m : c.mods) if (m.name == "Predictions") mod = &m;
     auto toggle = [&] { Frame f{sim::in, sim::in, sim::head, sim::left, sim::right, sim::vel, sim::pos, 0.014f, now}; press(*mod, f); };
     Vec3 start = sim::hands[1];
-    // Moves the hand at 4 m/s, with the player also falling, and returns how far ahead it was put
     auto swing = [&] {
         Vec3 ahead;
         for (int i = 0; i < 40; i++) {
@@ -762,22 +733,22 @@ static void testPredictions() {
             Vec3 real = sim::hands[1];
             beforeMovement(now);
             ahead = sim::hands[1] - real;
-            CHECK(length(sim::hands[0] - Vec3{0.3f, real.y, 0.4f}) < 1e-3f);  // the still hand stays put
+            CHECK(length(sim::hands[0] - Vec3{0.3f, real.y, 0.4f}) < 1e-3f);
             modFrame(now);
-            CHECK(length(sim::hands[1] - real) < 1e-4f);  // put back afterwards
+            CHECK(length(sim::hands[1] - real) < 1e-4f);
         }
         return ahead;
     };
     sim::in = {};
     sim::lobby = {true, true, "x"};
     frames(2);
-    CHECK(length(swing()) == 0);  // off
+    CHECK(length(swing()) == 0);
     toggle();
     Vec3 ahead = swing();
     std::printf("4 m/s hand, High (2x): %.3f m ahead\n", double(ahead.z));
     CHECK(std::fabs(ahead.z - 4 * 0.05f) < 0.01f && std::fabs(ahead.y) < 0.01f);
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
-    CHECK(length(swing()) == 0);  // public: off from the very first frame
+    CHECK(length(swing()) == 0);
     CHECK(!mod->running && mod->enabled);
     toggle();
     sim::lobby = {true, true, "x"};
@@ -791,7 +762,7 @@ static void testRate() {
     Mod* mod = nullptr;
     for (auto& c : categories()) for (auto& m : c.mods) if (m.name == "Hz") mod = &m;
     auto next = [&] { Frame f{sim::in, sim::in, sim::head, sim::left, sim::right, sim::vel, sim::pos, 0.014f, now}; press(*mod, f); };
-    auto measure = [&] {  // frames per second on a screen that shows frames only at its own rate
+    auto measure = [&] {
         double tick = 1 / double(sim::rate);
         long shown = 0;
         int n = 0;
@@ -814,10 +785,10 @@ static void testRate() {
     }
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
     frames(1);
-    CHECK(sim::rate == 90 && frameWait(1) == 0);  // public: back to normal
+    CHECK(sim::rate == 90 && frameWait(1) == 0);
     sim::lobby = {true, true, "x"};
     frames(2);
-    CHECK(mod->label() == "Hz: 30" && frameWait(1e6) >= 0 && frameWait(1e6) > 0.03);  // and 30 again after
+    CHECK(mod->label() == "Hz: 30" && frameWait(1e6) >= 0 && frameWait(1e6) > 0.03);
     turnAllOff();
     CHECK(*mod->value == 0 && sim::rate == 90);
 }
@@ -830,11 +801,10 @@ static void pressMod(char const* n) {
     Frame f{sim::in, sim::in, sim::head, sim::left, sim::right, sim::vel, sim::pos, 0.014f, now};
     press(named(n), f);
 }
-static std::string onScreen() {  // the enabled mods list: the text ahead of your view
+static std::string onScreen() {
     for (auto* o : live) if (o->isText && std::fabs((o->pose.pos - sim::head.pos).z - 0.8f) < 1e-4f) return o->text;
     return "";
 }
-// As if the game closed and the mod was loaded again
 static void restart() {
     sim::lobby = {};
     frames(1);
@@ -856,7 +826,7 @@ static void testSaving() {
     pressMod("Halo"); pressMod("Low Gravity"); pressMod("Pico 4 Physics"); pressMod("Theme"); pressMod("Hz"); pressMod("Rainbow Menu");
     frames(2);
     CHECK(onScreen() == "Pico 4 Physics\nLow Gravity\nHalo");
-    pressMod("Predictions");  // replaces Pico hands
+    pressMod("Predictions");
     CHECK(!named("Pico 4 Physics").enabled && named("Predictions").running);
     pressMod("Pico 4 Physics");
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
@@ -874,14 +844,13 @@ static void testSaving() {
     CHECK(!anyOn());
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
     frames(5);
-    CHECK(!anyOn() && !exists("save.txt.starting"));  // saved mods stay off in a public lobby
+    CHECK(!anyOn() && !exists("save.txt.starting"));
     sim::lobby = {false, {}, {}};
     frames(2);
     CHECK(onScreen() == "Pico 4 Physics\nLow Gravity\nHalo" && exists("save.txt.starting"));
     frames(72 * 11);
     CHECK(!exists("save.txt.starting"));
 
-    // Closed within 10 seconds of the mods coming on: they stay off once, settings stay
     restart(); loadMods("save.txt"); sim::lobby = {false, {}, {}}; frames(5);
     std::ofstream("save.txt.starting").put('x');
     for (auto& c : categories()) for (auto& m : c.mods) { if (m.running && m.off) m.off(); m.running = m.enabled = false; }
@@ -898,7 +867,6 @@ static void testSaving() {
     turnAllOff();
     if (menuSettings.rainbow) pressMod("Rainbow Menu");
     while (menuSettings.theme) pressMod("Theme");
-    // Settings saved under the old name are used once, except the theme
     loadMods("");
     { std::ofstream f("old.txt", std::ios::binary); f << "Theme\tii Orange\nHalo\ton\nMenu Size\tBig\n"; }
     std::remove("save.txt");
@@ -907,14 +875,13 @@ static void testSaving() {
     pressMod("Menu Size");
     CHECK(exists("save.txt") && menuSettings.size == 0);
     loadMods("save.txt", "old.txt");
-    CHECK(menuSettings.size == 0);  // the new file wins from now on
+    CHECK(menuSettings.size == 0);
     pressMod("Menu Size");
     turnAllOff();
     loadMods("");
     std::remove("save.txt"); std::remove("old.txt");
 }
 
-// Pico hands: ahead of a swing, and gliding past the stop
 static void testPico() {
     sim::lobby = {true, true, "x"};
     frames(2);
@@ -944,7 +911,6 @@ static void clean() {
     frames(2);
 }
 
-// What counts is what the game sees while it moves you
 static void testSpeed() {
     clean();
     CHECK(sim::used[0] == 6.5f && sim::used[1] == 1.1f);
@@ -952,13 +918,13 @@ static void testSpeed() {
     while (named("Boost Strength").label() != "Boost Strength: Strong") pressMod("Boost Strength");
     frames(3);
     CHECK(sim::used[0] == 11 && sim::used[1] == 1.6f && restored());
-    sim::gameSpeed = 14;  // tagged, and already faster than the boost
+    sim::gameSpeed = 14;
     frames(2);
     CHECK(sim::used[0] == 14);
     sim::gameSpeed = 6.5f;
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
     frames(1);
-    CHECK(sim::used[0] == 6.5f);  // public: off from the very first frame
+    CHECK(sim::used[0] == 6.5f);
     clean();
     pressMod("Grip Speed Boost [RG]");
     frames(2);
@@ -970,7 +936,7 @@ static void testSpeed() {
     pressMod("Uncap Max Velocity"); frames(2);
     CHECK(sim::used[0] == 1000 && sim::used[1] == 1.1f);
     pressMod("Always Max Velocity"); frames(2);
-    CHECK(sim::used[0] == 6.5f && sim::used[1] == 99999);  // the two together would throw you out of the map
+    CHECK(sim::used[0] == 6.5f && sim::used[1] == 99999);
     pressMod("PBBV Walk"); frames(2);
     CHECK(sim::used[0] == 0 && sim::used[1] == 1.1f);
     clean();
@@ -987,7 +953,6 @@ static void testSpeed() {
 static void testNewMods() {
     clean();
     auto fresh = [] { sim::pos = {0, 1, 0}; sim::head.pos = {0, 2, 0}; sim::vel = {}; };
-    // Noclip only while held, and always undone
     pressMod("Noclip [RT]");
     sim::in.rightTrigger = 1; frames(2);
     CHECK(!sim::collisions);
@@ -1001,17 +966,15 @@ static void testNewMods() {
     CHECK(sim::collisions);
     clean(); fresh();
 
-    // Airstrike: 30 metres above the spot, already falling. The teleport must not cancel the speed.
     pressMod("Airstrike [RG + RT]");
-    sim::right = {{0, 2, 0}, euler(-90, 0, 0)};  // fingers ahead
+    sim::right = {{0, 2, 0}, euler(-90, 0, 0)};
     sim::in.rightGrab = true; frames(2);
     sim::in.rightTrigger = 1; frames(1);
     CHECK(length(sim::pos - Vec3{0, 31, 10}) < 0.01f && sim::vel.y < -19);
     frames(5);
-    CHECK(length(sim::pos - Vec3{0, 31, 10}) < 0.01f);  // once per pull
+    CHECK(length(sim::pos - Vec3{0, 31, 10}) < 0.01f);
     clean(); fresh();
 
-    // Portals: step in one, come out of the other at the same speed, and don't bounce back
     pressMod("Portal Gun [RG + RT / LT]");
     sim::in.rightGrab = true; frames(2);
     sim::in.rightTrigger = 1; frames(1); sim::in.rightTrigger = 0;
@@ -1030,7 +993,6 @@ static void testNewMods() {
     pressMod("Lock Height"); sim::vel = {3, -7, 2}; frames(1);
     CHECK(sim::vel.x == 3 && std::fabs(sim::vel.y) < 0.2f);
     clean(); fresh();
-    // Looking straight up used to stop you
     pressMod("Strafe"); sim::head.rot = {-0.70710678f, 0, 0, 0.70710678f}; sim::vel = {3, 0, 0}; frames(1);
     CHECK(std::fabs(length(sim::vel) - 3) < 0.01f);
     sim::head.rot = {};
@@ -1043,7 +1005,6 @@ static void testRig() {
     sim::head = {{0, 2, 0}, yaw(0.4f)};
     sim::left = {{-0.3f, 1.7f, 0.4f}, euler(10, 20, 30)};
     sim::right = {{0.3f, 1.6f, 0.4f}, euler(-20, 10, 5)};
-    // Turning uses the same order as Unity
     CHECK(length(rotate(euler(90, 0, 0), {0, 0, 1}) - Vec3{0, -1, 0}) < 1e-5f);
     CHECK(length(rotate(euler(30, 90, 0), {1, 0, 0}) - Vec3{0, 0, -1}) < 1e-5f);
     CHECK(length(rotate(euler(0, 0, 90), {1, 0, 0}) - Vec3{0, 1, 0}) < 1e-5f);
@@ -1058,7 +1019,7 @@ static void testRig() {
     };
     game::Input const uses[]{{}, {.a = true}, {.b = true}, {.rightGrab = true}, {.rightTrigger = 1}, {.rightGrab = true, .rightTrigger = 1},
                              {.leftStick = {0.9f, 0.5f}}};
-    for (int order = 0; order < 6; order++) {  // every order the game could do things in, without and with body tracking
+    for (int order = 0; order < 6; order++) {
         bool first = order % 2 == 0;
         sim::rigFirst = first;
         sim::bendFirst = order >= 4;
@@ -1076,13 +1037,13 @@ static void testRig() {
                 for (int i = 0; i < 40; i++) {
                     frames(1);
                     if (!sane()) { CHECK(!"a broken pose"); std::printf("  %s\n", m.name.c_str()); break; }
-                    sim::head.pos.x += 0.01f;  // walking and looking around, so freezing shows
+                    sim::head.pos.x += 0.01f;
                     sim::head.rot = euler(20 * std::sin(float(i) * 0.3f), 90 * std::sin(float(i) * 0.2f), 0);
                     most = std::max(most, rigOff());
                 }
             }
             if (most < 0.05f) { CHECK(!"changes nothing"); std::printf("  %s\n", m.name.c_str()); }
-            CHECK(length(sim::pos - pos) == 0 && length(sim::vel - vel) == 0);  // only your looks, never your movement
+            CHECK(length(sim::pos - pos) == 0 && length(sim::vel - vel) == 0);
             sim::in = {};
             frames(1);
             pressMod(m.name.c_str());
@@ -1090,7 +1051,6 @@ static void testRig() {
             if (rigOff() > 1e-3f) { CHECK(!"not put back"); std::printf("  %s\n", m.name.c_str()); }
             sim::head = {{0, 2, 0}, yaw(0.4f)};
         }
-        // Public lobby: back to normal within one frame, and it stays that way
         pressMod("Lay Down"); pressMod("T Pose [A]"); pressMod("Spin Head Y"); pressMod("Ghost [A]");
         sim::in.a = true;
         frames(5);
@@ -1109,7 +1069,6 @@ static void testRig() {
 
     for (auto n : {"Double Rig", "Double Orbit Rig", "Flash Rig"}) {
         pressMod(n); frames(2);
-        // Swaps nearly every frame, and what the others get, 10 times a second, still has both halves in it
         int swaps = 0, moved = 0, sent = 0;
         for (int i = 0; i < 720; i++) {
             Vec3 last = sim::rig.body.pos;
@@ -1122,7 +1081,6 @@ static void testRig() {
         clean(); frames(2);
     }
 
-    // With body tracking on, your torso has to follow the pose as well
     auto torsoUp = [] { return rotate(sim::seenTorso(), {0, 1, 0}); };
     sim::torso = sim::head.rot * euler(10, 0, 0);
     frames(2);
@@ -1135,11 +1093,11 @@ static void testRig() {
     }
     clean(); frames(3);
     pressMod("T Pose [A]"); sim::in.a = true; frames(3);
-    CHECK(!sim::bending);  // your real elbows would bend the arms
+    CHECK(!sim::bending);
     sim::in.a = false; frames(3);
     CHECK(sim::bending && rigOff() < 1e-3f);
     clean();
-    for (auto n : {"Ghost [A]", "Laggy Rig", "Freeze Rig Body"}) {  // a frozen monkey's torso stays still too
+    for (auto n : {"Ghost [A]", "Laggy Rig", "Freeze Rig Body"}) {
         pressMod(n); sim::in.a = true; frames(3);
         Quat still = sim::seenTorso();
         sim::torso = sim::torso * euler(0, 40, 0); frames(5);
@@ -1160,13 +1118,12 @@ static void testRig() {
     clean();
     sim::head = {{0, 2, 0}, yaw(0.4f)};
 
-    // What a few of them should look like
     auto up = [] { return rotate(sim::rig.body.rot, {0, 1, 0}); };
     pressMod("Lay Down"); frames(2);
     CHECK(std::fabs(up().y) < 0.01f);
     pressMod("Upside Down Body"); frames(2);
-    CHECK(up().y < -0.99f && !named("Lay Down").enabled);  // one body pose at a time
-    CHECK(length(sim::rig.left.pos - sim::left.pos) < 1e-3f);  // hands stay on your real ones
+    CHECK(up().y < -0.99f && !named("Lay Down").enabled);
+    CHECK(length(sim::rig.left.pos - sim::left.pos) < 1e-3f);
     pressMod("Upside Down Rig Full"); frames(2);
     CHECK(up().y < -0.99f && length(sim::rig.left.pos - sim::left.pos) > 0.3f);
     clean(); frames(2);
@@ -1191,7 +1148,6 @@ static void testRig() {
     clean();
     sim::head = {{0, 2, 0}, {}}; sim::left = {{-0.3f, 1.7f, 0.4f}, {}}; sim::right = {{5, 5, 5}, {}};
 
-    // Finding the game's own method in a class, at any place, without touching anything else
     uintptr_t code = 0x1000, method = 0x2000, hook = 0x3000;
     std::vector<uintptr_t> memory(80, 7), before;
     for (size_t i : {20u, 51u}) { memory[i] = code; memory[i + 1] = method; }
@@ -1209,7 +1165,7 @@ static void testSound() {
     clean();
     pressMod("Wolf Sound Spam [RG]"); sim::heard.clear();
     frames(72);
-    CHECK(sim::heard.empty());  // only while held
+    CHECK(sim::heard.empty());
     sim::in.rightGrab = true; frames(72);
     CHECK(sim::heard.size() >= 8 && sim::heard.size() <= 11 && sim::heard[0] == std::pair(195, false));
     pressMod("Siren Sound Spam [RG]"); sim::heard.clear(); frames(72);
@@ -1224,32 +1180,30 @@ static void testSound() {
     pressMod("Sound ID +50"); CHECK(named("Custom Sound ID").label() == "Custom Sound ID: 49");
     pressMod("Override Tap Sound"); frames(3); sim::heard.clear();
     sim::touching = true; frames(30);
-    CHECK(sim::heard.size() == 2 && sim::heard[0].first == 49 && sim::heard[0].second != sim::heard[1].second);  // once per tap and hand
+    CHECK(sim::heard.size() == 2 && sim::heard[0].first == 49 && sim::heard[0].second != sim::heard[1].second);
     clean();
     sim::heard.clear(); pressMod("Piano High F"); CHECK(sim::heard.size() == 1 && sim::heard[0].first == 307);
 
-    // Microphone
     auto see = [] { for (auto* o : live) if (o->isText && o->text.rfind("MIC", 0) == 0) return o->text; return std::string(); };
     pressMod("Mute Microphone"); frames(2);
     CHECK(!sim::recording && see() == "MIC OFF");
     LobbyInfo const publicLobby{true, false, "forest;DEFAULT;Casual;;"};
     sim::lobby = publicLobby; frames(5);
-    CHECK(!sim::recording && see() == "MIC OFF");  // a public lobby must not switch it back on
+    CHECK(!sim::recording && see() == "MIC OFF");
     sim::micThere = false; frames(3); sim::micThere = true; sim::recording = true; frames(1);
-    CHECK(!sim::recording);  // nor a new lobby, which starts it again
+    CHECK(!sim::recording);
     sim::lobby = {true, true, "x"}; frames(2);
     int restarts = sim::restarts;
     pressMod("Reload Microphone"); pressMod("Low Quality Microphone"); frames(200);
-    CHECK(!sim::recording && sim::restarts == restarts && sim::mic.rate == 8000);  // nor a restart
+    CHECK(!sim::recording && sim::restarts == restarts && sim::mic.rate == 8000);
     pressMod("Low Quality Microphone");
     pressMod("Mute Microphone"); frames(2);
     CHECK(sim::recording && see().empty() && sim::mic.rate == 16000);
-    // If the game stopped it, it stays stopped
     sim::recording = false; frames(5);
     CHECK(!sim::recording);
     sim::recording = true;
     pressMod("High Quality Microphone"); restarts = sim::restarts; frames(300);
-    CHECK(sim::mic.rate == 24000 && sim::mic.bits == 30000 && sim::restarts == restarts + 1);  // once, not over and over
+    CHECK(sim::mic.rate == 24000 && sim::mic.bits == 30000 && sim::restarts == restarts + 1);
     pressMod("Low Quality Microphone"); frames(300);
     CHECK(sim::mic.rate == 8000);
     clean();
@@ -1258,7 +1212,7 @@ static void testSound() {
     CHECK(see() == "MIC ON");
     sim::lobby = publicLobby; frames(2);
     sim::in.b = true; frames(10); sim::in.b = false; frames(2);
-    CHECK(!sim::recording && see() == "MIC OFF");  // works everywhere
+    CHECK(!sim::recording && see() == "MIC OFF");
     sim::in.b = true; frames(10); sim::in.b = false; frames(2);
     CHECK(sim::recording && see() == "MIC ON");
     pressMod("VRChat Mic Indicators [B]");
@@ -1276,9 +1230,8 @@ static void testLook() {
     auto widest = [] { float w = 0; for (auto* o : live) if (!o->isText) w = std::max(w, o->size.y); return w; };
     float first = widest();
     frames(30);
-    CHECK(first < widest() - 0.01f);                              // grows as it opens
-    CHECK(std::fabs(widest() - menu::kOutline.size.y) < 1e-4f);   // then stays at its full size
-    // Every solid part of the menu stays inside the edge around it, and the panel has more than one color at once
+    CHECK(first < widest() - 0.01f);
+    CHECK(std::fabs(widest() - menu::kOutline.size.y) < 1e-4f);
     std::set<float> reds;
     int round = 0;
     for (auto* o : live) {
@@ -1292,7 +1245,6 @@ static void testLook() {
         }
     }
     CHECK(round >= 30 && reds.size() > 5);
-    // The lamp at the end of a row lights up with its mod
     touch(1);
     auto lamp = [] {
         Vec3 at = (sim::left * Pose{menu::lamp(0), {}}).pos;
@@ -1309,7 +1261,6 @@ static void testLook() {
     clean();
 }
 
-// ---- Search ----
 static menu::Spot searchSpot;
 static void poke(bool left, Vec3 at) {
     Pose& h = left ? sim::left : sim::right;
@@ -1326,7 +1277,7 @@ static void key(char id, bool left = false) {
         if (k.id == id) return poke(left, (menu::floatingKeys(searchSpot, searchSize()) * Pose{menu::box(k).pos * searchSize(), {}}).pos);
     CHECK(!"no such key");
 }
-static void type(char const* text) { for (bool left = false; *text; text++, left = !left) key(char(std::toupper(*text)), left); }  // both hands
+static void type(char const* text) { for (bool left = false; *text; text++, left = !left) key(char(std::toupper(*text)), left); }
 static void pressFloating(int button, bool left = false) {
     poke(left, (menu::floatingMenu(searchSpot) * Pose{menu::box(button).pos * searchSize(), {}}).pos);
 }
@@ -1348,7 +1299,7 @@ static void dumpSearch(char const* file) {
             Pose at = keys ? keysAt : menuAt;
             Vec3 p = rotate(inverse(at.rot), o->pose.pos - at.pos);
             if (p.x < 0.04f || p.x > 0.07f || std::fabs(p.y) > 0.26f || std::fabs(p.z) > (keys ? 0.11f : 0.25f)) continue;
-            Vec3 face = rotate(inverse(at.rot) * o->pose.rot, {0, 0, 1});  // it belongs to the one it is lined up with
+            Vec3 face = rotate(inverse(at.rot) * o->pose.rot, {0, 0, 1});
             if (std::min({std::fabs(face.x), std::fabs(face.y), std::fabs(face.z)}) > 0.01f || std::max({std::fabs(face.x), std::fabs(face.y), std::fabs(face.z)}) < 0.7f) continue;
             if (std::max({std::fabs(face.x), std::fabs(face.y), std::fabs(face.z)}) < 0.99f && std::fabs(face.x) > 0.01f) continue;
             Vec3 s = o->size;
@@ -1364,7 +1315,6 @@ static void testSearch() {
     clean();
     menuSettings = {};
     Pose leftBefore = sim::left, rightBefore = sim::right, headBefore = sim::head;
-    // Keys are apart, on the panel, and there is one for every letter and digit
     std::set<char> ids;
     for (size_t a = 0; a < menu::kKeys.size(); a++) {
         auto p = menu::kKeys[a];
@@ -1376,7 +1326,6 @@ static void testSearch() {
         }
     }
     CHECK(ids.size() == 41);
-    // Both face you, the right way up, whichever way you look, and don't touch each other
     for (float turn : {0.0f, 1.0f, 3.0f, -2.0f})
         for (float size : menu::kScales) {
             menu::Spot s{{1, 2, 3}, turn};
@@ -1395,14 +1344,13 @@ static void testSearch() {
     touch(menu::kSearch);
     sim::in = {};
     frames(30);
-    CHECK(menuOpen && !live.empty());  // floats without holding the button
+    CHECK(menuOpen && !live.empty());
     CHECK(floatingRow(0).rfind("Search", 0) == 0 && floatingRow(1) != "");
-    // Every key sounds like the game's computer, on the hand that pressed it; the menu's buttons keep their click
     sim::heard.clear();
     int clicks = sim::clicks;
     key('W', true); key('A'); key(menu::kEnter, true);
     CHECK((sim::heard == std::vector<std::pair<int, bool>>{{66, true}, {66, false}, {66, true}}) && sim::clicks == clicks);
-    key(menu::kEnter);  // switches it back
+    key(menu::kEnter);
     CHECK(!anyOn());
     int volume = menuSettings.volume;
     menuSettings.volume = 0;
@@ -1429,8 +1377,8 @@ static void testSearch() {
     CHECK(floatingRow(0).rfind("wallwal", 0) == 0 && floatingRow(0)[7] != 'k');
     key(menu::kClear);
     type("FLY");
-    CHECK(floatingRow(1) == "Fly [A]");  // names that start with it come first
-    pressFloating(1, true);              // the hand that held the menu can press it now
+    CHECK(floatingRow(1) == "Fly [A]");
+    pressFloating(1, true);
     CHECK(named("Fly [A]").enabled);
     frames(30);
     dumpSearch("menu-search.tsv");
@@ -1439,7 +1387,7 @@ static void testSearch() {
     CHECK(floatingRow(1) != first && floatingRow(0).rfind("fly", 0) == 0);
     pressFloating(menu::kPrevious);
     CHECK(floatingRow(1) == first);
-    pressFloating(0);  // the box itself does nothing
+    pressFloating(0);
     CHECK(floatingRow(1) == first);
     pressFloating(1);
     CHECK(!named("Fly [A]").enabled);
@@ -1451,7 +1399,6 @@ static void testSearch() {
     for (int i = 0; i < 30; i++) key('Q');
     CHECK(floatingRow(0).size() == menu::kMaxQuery + 1);
 
-    // A public lobby locks what you find, but not the menu's own settings
     key(menu::kClear);
     type("SPEEDBOOST");
     CHECK(floatingRow(1) == "Speed Boost");
@@ -1471,7 +1418,6 @@ static void testSearch() {
     CHECK(!menuSettings.outline);
     sim::lobby = {true, true, "x"};
 
-    // Works at every size, and comes along when you move away or press the menu button
     key(menu::kClear);
     type("MENUSIZE");
     key(menu::kEnter);
@@ -1496,7 +1442,6 @@ static void testSearch() {
     frames(3);
     CHECK(live.empty() && !menuOpen);
 
-    // Closing with the search button or Return puts you back on the page you left
     sim::left = leftBefore; sim::right = rightBefore;
     touch(3);
     std::string row = rowText(0);
@@ -1514,7 +1459,6 @@ static void testSearch() {
         frames(30);
         CHECK(rowText(0) == row);
     }
-    // Buttons that were hidden when the menu opened have the right size later
     touch(menu::kBack);
     menuSettings.size = 0;
     sim::in = {}; frames(2); sim::in.y = true; frames(30);
@@ -1533,7 +1477,6 @@ static void testSearch() {
 
 static void testExtras() {
     clean();
-    // One frame of just this mod: what it makes of a velocity
     auto once = [](char const* n, Vec3 vel, bool touching) {
         sim::vel = vel; sim::touching = touching;
         Frame f{sim::in, sim::in, sim::head, sim::left, sim::right, vel, sim::pos, 0.014f, now};
@@ -1542,16 +1485,16 @@ static void testExtras() {
     };
     once("Hop Assist", {}, true);
     CHECK(std::fabs(once("Hop Assist", {0, 5, 0}, false).y - 6.5f) < 1e-3f);
-    CHECK(once("Hop Assist", {0, 5, 0}, false).y == 5);  // only as you push off
+    CHECK(once("Hop Assist", {0, 5, 0}, false).y == 5);
     once("Hop Assist", {}, true);
-    CHECK(once("Hop Assist", {0, 20, 0}, false).y == 20);  // never slows you
+    CHECK(once("Hop Assist", {0, 20, 0}, false).y == 20);
     once("Soft Bounce", {0, -10, 0}, false);
     CHECK(std::fabs(once("Soft Bounce", {}, true).y - 4) < 1e-3f);
     CHECK(once("Soft Bounce", {}, true).y == 0);
     once("Cruise Assist", {5, 0, 0}, true);
     Vec3 v = once("Cruise Assist", {3, -2, 0}, false);
     CHECK(std::fabs(v.x - 5) < 1e-3f && v.y == -2);
-    CHECK(length(once("Cruise Assist", {}, false)) == 0);  // stopping is still possible
+    CHECK(length(once("Cruise Assist", {}, false)) == 0);
     sim::in.leftGrab = true;
     CHECK(length(once("Anchor Movement [LG]", {5, 5, 5}, false)) < 0.2f);
     sim::in = {};
@@ -1562,20 +1505,17 @@ static void testExtras() {
     CHECK(!named("Cinematic Slow Motion").enabled);
     clean();
     CHECK(restored());
-    // No leftover copies that do something other than their name says
     for (auto& c : categories()) for (auto& m : c.mods) CHECK(m.name.find("Preset") == std::string::npos);
 }
 
 static bool near(Vec3 a, Vec3 b, float off = 1e-3f) { return length(a - b) < off; }
 
-// The pull mod and the 50 added with it
 static void testFifty() {
     clean();
     Vec3 const start = sim::pos;
     Pose const headBefore = sim::head, rightBefore = sim::right;
     sim::head = {{0, 2, 0}, {}};
     game::Input was{};
-    // One frame of just this mod
     auto once = [&](char const* n, Vec3 vel = {}, bool touching = false) {
         now += 0.014;
         sim::vel = vel; sim::touching = touching;
@@ -1584,35 +1524,33 @@ static void testFifty() {
         was = sim::in;
         return f;
     };
-    // Lands, then pushes off at `vel`. Returns how far that moved you.
     auto pushOff = [&](Vec3 vel) { frames(1); once("Pull Mod [Grips]", vel, true); auto f = once("Pull Mod [Grips]", vel, false); CHECK(near(f.vel, vel)); return f.pos - start; };
     auto& power = *named("Pull Mod Power").value;
     power = 0;
-    CHECK(length(pushOff({6.5f, 3, 0})) == 0);  // no grip
+    CHECK(length(pushOff({6.5f, 3, 0})) == 0);
     for (auto [setting, most] : {std::pair{0, 0.25f}, {1, 0.5f}, {2, 1.0f}, {3, 2.0f}}) {
         power = setting;
         for (bool left : {false, true}) {
             sim::in = {.leftGrab = left, .rightGrab = !left};
-            CHECK(near(pushOff({6.5f, 3, 0}), {most, 0, 0}));     // along the ground only, the way you go
-            CHECK(near(pushOff({0, 3, -3.25f}), {0, 0, -most / 2}));  // slower pulls less
+            CHECK(near(pushOff({6.5f, 3, 0}), {most, 0, 0}));
+            CHECK(near(pushOff({0, 3, -3.25f}), {0, 0, -most / 2}));
         }
     }
     CHECK(length(pushOff({0, 5, 0})) == 0);
-    CHECK(near(once("Pull Mod [Grips]", {6.5f, 0, 0}, false).pos, start));  // only as you let go
+    CHECK(near(once("Pull Mod [Grips]", {6.5f, 0, 0}, false).pos, start));
     CHECK(near(once("Pull Mod [Grips]", {6.5f, 0, 0}, true).pos, start));
     sim::wallAt = 0.8f;
-    CHECK(near(pushOff({6.5f, 0, 0}), {0.5f, 0, 0}));  // stops before a wall
+    CHECK(near(pushOff({6.5f, 0, 0}), {0.5f, 0, 0}));
     sim::wallAt = -1;
     power = 0;
     sim::in = {}; frames(1);
 
-    // Flying and dashing
     CHECK(near(once("Dash Fly [A]", {1, 1, 1}).vel, {1, 1, 1}));
     sim::in.a = true;
     CHECK(near(once("Dash Fly [A]").vel, {0, 0, 8}));
     was = {};
     float left = once("Dash Left [A]").vel.x;
-    CHECK(left < -1 && once("Dash Left [A]").vel.x == 0);  // once per press
+    CHECK(left < -1 && once("Dash Left [A]").vel.x == 0);
     was = {};
     CHECK(std::fabs(once("Dash Right [A]").vel.x + left) < 1e-3f);
     Vec3 v = once("Zero Gravity Slingshot Fly [A]").vel;
@@ -1620,7 +1558,7 @@ static void testFifty() {
     sim::in = {};
     CHECK(length(once("Zero Gravity Slingshot Fly [A]").vel) == 0);
     CHECK(length(once("Slingshot Bark Fly [Sticks]").vel) == 0);
-    CHECK(once("Bark Fly [Sticks]").vel.y > 0.1f);  // floats
+    CHECK(once("Bark Fly [Sticks]").vel.y > 0.1f);
     sim::in = {.leftStick = {0, 1}, .rightStick = {0, 1}};
     for (auto n : {"Bark Fly [Sticks]", "Slingshot Bark Fly [Sticks]"}) { v = once(n).vel; CHECK(v.z > 0.3f && v.y > 0.3f && std::fabs(v.x) < 1e-3f); }
     sim::in = {};
@@ -1632,56 +1570,53 @@ static void testFifty() {
     CHECK(sim::collisions);
     clean();
 
-    // On the ground
     sim::in.leftStick = {0, 1};
-    auto f = once("Sticky Drive [LS]", {3, 3, 3});  // the simulated floor is 10 m down
+    auto f = once("Sticky Drive [LS]", {3, 3, 3});
     CHECK(length(f.vel) == 0 && f.pos.z > start.z && std::fabs(f.pos.y - start.y + 9.25f) < 1e-3f);
     sim::wallAt = 0.2f;
-    CHECK(near(once("Sticky Drive [LS]").pos, start));  // not through a wall
+    CHECK(near(once("Sticky Drive [LS]").pos, start));
     sim::wallAt = -1;
     sim::in = {.a = true};
     f = once("Long Jump [A]", {4, 2, 0});
     CHECK(near(f.vel, {4, 2, 0}) && std::fabs(f.pos.x - start.x - 4 * 0.6f * 0.014f) < 1e-4f && f.pos.y == start.y);
-    CHECK(near(once("Long Jump [A]", {1, 0, 0}).vel, {4, 2, 0}));  // keeps the speed you jumped with...
+    CHECK(near(once("Long Jump [A]", {1, 0, 0}).vel, {4, 2, 0}));
     now += 0.6;
-    CHECK(near(once("Long Jump [A]", {1, 0, 0}).vel, {1, 0, 0}));  // ...for half a second
+    CHECK(near(once("Long Jump [A]", {1, 0, 0}).vel, {1, 0, 0}));
     sim::in = {}; once("Long Jump [A]");
     CHECK(once("Ground Helper [RG]", {1, 5, 1}).vel.y == 5);
     sim::in.rightGrab = true;
     CHECK(near(once("Ground Helper [RG]", {1, 5, 1}).vel, {1, 0, 1}) && once("Ground Helper [RG]", {0, -3, 0}).vel.y == -3);
 
-    // Walls. This one faces -x, so it pushes you off towards -x
     sim::wallNormal = {-1, 0, 0}; sim::wallAt = 0.1f;
     frames(1); once("Wall Helper [RG]", {}, true);
     CHECK(near(once("Wall Helper [RG]", {-4, 3, 2}, false).vel, {0, 3, 2}));
-    CHECK(near(once("Wall Helper [RG]", {-1, 3, 2}, false).vel, {0, 3, 2}));  // until you touch something or let go
+    CHECK(near(once("Wall Helper [RG]", {-1, 3, 2}, false).vel, {0, 3, 2}));
     sim::in.rightTrigger = 1;
     CHECK(near(once("Wall Helper [RG]", {0, 4, 0}, false).vel, {0, 6, 0}));
-    CHECK(near(once("Wall Helper [RG]", {0, 4, 0}, false).vel, {0, 4, 0}));  // once per pull
+    CHECK(near(once("Wall Helper [RG]", {0, 4, 0}, false).vel, {0, 4, 0}));
     sim::in = {};
     CHECK(near(once("Wall Helper [RG]", {-4, 3, 2}, false).vel, {-4, 3, 2}));
     CHECK(length(once("Legitimate Wall Walk [Grips]", {}, true).vel) == 0);
     sim::in.rightGrab = true;
-    CHECK(once("Legitimate Wall Walk [Grips]", {}, true).vel.x > 0.01f);  // towards the wall
+    CHECK(once("Legitimate Wall Walk [Grips]", {}, true).vel.x > 0.01f);
     sim::wallAt = 3;
     CHECK(length(once("Legitimate Wall Walk [Grips]", {}, false).vel) == 0);
     sim::wallAt = -1; sim::wallNormal = {0, 1, 0};
     once("Play Space Drag [Grips]"); once("Play Space Drag [Grips]");
     sim::right.pos.x += 0.1f;
-    CHECK(near(once("Play Space Drag [Grips]").vel, {-1, 0, 0}));  // you go the other way than your hand
+    CHECK(near(once("Play Space Drag [Grips]").vel, {-1, 0, 0}));
     sim::in = {};
     sim::right.pos.x += 0.1f;
     CHECK(length(once("Play Space Drag [Grips]").vel) == 0);
     sim::right = rightBefore;
     frames(1);
 
-    // Things you place
     size_t before = live.size();
     sim::right.pos = {3, 2, 1};
     for (auto n : {"Checkpoint [RG / A]", "C4 [RG / A]", "Advanced Checkpoints [RG / LS / A]"}) {
         was = {}; sim::in = {.a = true};
         f = once(n);
-        CHECK(near(f.pos, start) && length(f.vel) == 0);  // nothing placed yet
+        CHECK(near(f.pos, start) && length(f.vel) == 0);
         sim::in = {.rightGrab = true}; once(n);
         CHECK(live.size() > before);
         sim::in = {.a = true}; f = once(n);
@@ -1697,9 +1632,9 @@ static void testFifty() {
         sim::in = {.rightGrab = true}; once(many); sim::in = {}; once(many);
     }
     auto goesTo = [&] { sim::in = {.a = true}; float x = once(many).pos.x - start.x; sim::in = {}; once(many); return x; };
-    CHECK(std::fabs(goesTo() - 3) < 1e-3f);  // the newest
+    CHECK(std::fabs(goesTo() - 3) < 1e-3f);
     sim::in.leftStick.x = 1; once(many); once(many); sim::in = {}; once(many);
-    CHECK(std::fabs(goesTo() - 1) < 1e-3f);  // one step per flick, and round to the first
+    CHECK(std::fabs(goesTo() - 1) < 1e-3f);
     sim::in.leftStick.x = -1; once(many); sim::in = {}; once(many);
     CHECK(std::fabs(goesTo() - 3) < 1e-3f);
     for (int i = 0; i < 30; i++) { sim::in = {.rightGrab = true}; once(many); sim::in = {}; once(many); }
@@ -1708,7 +1643,7 @@ static void testFifty() {
     CHECK(live.size() == before);
     was = {};
     sim::in = {}; pressMod("Drop Platform [A]"); frames(1);
-    before = live.size();  // the on-screen list of what is on may have come up
+    before = live.size();
     for (int i = 0; i < 20; i++) { now += 0.5; sim::in = {.a = true}; frames(2); sim::in = {}; frames(2); }
     CHECK(live.size() == before + 12);
     bool solid = false;
@@ -1717,7 +1652,6 @@ static void testFifty() {
     pressMod("Drop Platform [A]"); frames(1);
     CHECK(live.size() <= before);
 
-    // Time and size
     clean();
     *named("Timer Speed").value = 5;
     pressMod("Timer"); frames(1);
@@ -1739,7 +1673,6 @@ static void testFifty() {
     clean();
     CHECK(restored());
 
-    // Heads
     auto headIs = [](Quat want) { return angleBetween(sim::rig.head.rot, sim::head.rot * want) < 0.5f; };
     for (auto [n, want] : {std::pair{"Upside Down Head", euler(0, 0, 180)}, {"Backwards Head", euler(0, 180, 0)}, {"Sideways Head", euler(0, 90, 0)}, {"Broken Neck", euler(0, 0, 90)}}) {
         pressMod(n); frames(2);
@@ -1757,14 +1690,13 @@ static void testFifty() {
         most = std::max(most, a); least = std::min(least, a);
         last = a;
     }
-    CHECK(nods >= 26 && nods <= 27 && most > 40 && least < 5);  // 159 a minute
+    CHECK(nods >= 26 && nods <= 27 && most > 40 && least < 5);
     clean();
     sim::head = headBefore; sim::right = rightBefore; sim::pos = start;
     frames(2);
     CHECK(live.empty() && restored());
 }
 
-// Mods that move your hands: what the game sees while it moves you, and that it's put back every frame
 static void testHands() {
     clean();
     Pose const headBefore = sim::head, leftBefore = sim::left, rightBefore = sim::right;
@@ -1803,7 +1735,7 @@ static void testHands() {
         if ((most[0] > 0.02f) != (name != "Freeze Left Hand") || (most[1] > 0.02f) != !rightOnly) { CHECK(!"wrong hands"); std::printf("  %s\n", n); }
         sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
         step();
-        CHECK(unmoved());  // public: off from the very first frame
+        CHECK(unmoved());
         clean();
         sim::hands[0] = home[0]; sim::hands[1] = home[1];
         steps(2);
@@ -1822,7 +1754,6 @@ static void testHands() {
     check("Vertical Long Arms", arm(home[0], 1, 1.6f), arm(home[1], 1, 1.6f));
     check("Horizontal Long Arms", arm(home[0], 1.6f, 1), arm(home[1], 1.6f, 1));
     check("Stick Long Arms", home[0] + Vec3{0, 0, 0.6f}, home[1] + Vec3{0, 0, 0.6f});
-    // A frozen hand still comes along with you
     pressMod("Freeze Left Hand"); steps(1);
     sim::head.pos.y += 1; sim::hands[0].y += 1; sim::hands[1].y += 1;
     sim::hands[1].x -= 0.3f;
@@ -1831,7 +1762,7 @@ static void testHands() {
     clean();
     sim::head.pos = head; sim::hands[0] = home[0]; sim::hands[1] = home[1]; steps(1);
     pressMod("Throw Controllers [X / A]"); steps(1);
-    sim::in.a = true; steps(36);  // half a second: falls 1.2 m
+    sim::in.a = true; steps(36);
     CHECK(seen[0].y < home[0].y - 1.0f && seen[0].y > home[0].y - 1.5f && near(seen[1], home[1]));
     sim::in = {}; step();
     CHECK(unmoved());
@@ -1840,7 +1771,7 @@ static void testHands() {
     for (int i = 0; i < 30; i++) { sim::hands[1].z += 2 / 72.0f; step(); }
     sim::in.x = true; sim::hands[1].z += 2 / 72.0f; step();
     Vec3 let = sim::hands[1];
-    steps(36);  // moved at 2 m/s, so it flies about 1 m further
+    steps(36);
     CHECK(std::fabs(seen[1].z - let.z - 1) < 0.15f && std::fabs(seen[1].y - let.y) < 0.05f);
     clean();
     sim::hands[1] = home[1];
@@ -1852,7 +1783,6 @@ static void testHands() {
 static void testNewSettings() {
     clean();
     auto reopen = [] { sim::in = {}; frames(2); sim::in.y = true; frames(16); };
-    // Search and Return can be hidden, and then don't work
     reopen();
     touch(1);
     CHECK(rowText(menu::kBack) == "Return");
@@ -1862,10 +1792,9 @@ static void testNewSettings() {
     touch(menu::kBack); touch(menu::kSearch);
     CHECK(rowText(0) == first);
     reopen();
-    CHECK(rowText(0).rfind("Enabled", 0) == 0);  // closing and opening is the way back
+    CHECK(rowText(0).rfind("Enabled", 0) == 0);
     pressMod("Disable Return Button"); pressMod("Disable Search Button"); reopen();
 
-    // A to Z, and every row still opens and presses what it says
     pressMod("Alphabetize Menu"); pressMod("Swap Button Colors"); reopen();
     dump("menu-sorted.tsv");
     pressMod("Swap Button Colors"); reopen();
@@ -1894,7 +1823,6 @@ static void testNewSettings() {
     touch(menu::kBack);
     while (rowText(0).rfind("Enabled", 0) != 0) touch(menu::kNext);
 
-    // Guns
     sim::in = {}; frames(2);
     Pose const leftBefore = sim::left, rightBefore = sim::right;
     sim::left = {{-1, 1, 0}, {}}; sim::right = {{1, 1, 0}, {}};
@@ -1908,11 +1836,10 @@ static void testNewSettings() {
     pressMod("Triggerless Guns"); pressMod("Swap Gun Hand");
     CHECK(gun(lefts).grip && gun(lefts).trigger && !gun(both).grip && gun(lefts).hand.pos.x == -1);
     pressMod("Swap Gun Hand");
-    // The dot moves smoothly only when that is on
     pressMod("Teleport Gun [RG + RT]");
     sim::in = grip; frames(3);
     auto dot = [] { for (auto* o : live) if (!o->isText && o->visible) return o->pose.pos; return Vec3{}; };
-    CHECK(near(dot(), {1, -9, 0}));  // along the fingers, not the top of the controller
+    CHECK(near(dot(), {1, -9, 0}));
     pressMod("Smooth Gun Pointer"); frames(1);
     sim::right.pos.x = 2; frames(2);
     CHECK(dot().x > 1.1f && dot().x < 1.6f);
@@ -1924,7 +1851,6 @@ static void testNewSettings() {
     CHECK(live.empty() && restored());
 }
 
-// Everything you aim goes the way your hand faces: along the fingers, like the menu's touch ball
 static void testPointing() {
     clean();
     Pose const leftBefore = sim::left, rightBefore = sim::right;
@@ -1933,7 +1859,7 @@ static void testPointing() {
         sim::left = {{-1, 3, 0}, turn}; sim::right = {{1, 3, 0}, turn};
         Vec3 const way = normalized(rotate(turn, menu::kFingertip));
         auto somethingAt = [](Vec3 at) { for (auto* o : live) if (!o->isText && o->visible && near(o->pose.pos, at, 0.01f)) return true; return false; };
-        for (bool left : {false, true}) {  // Swap Gun Hand too
+        for (bool left : {false, true}) {
             if (left) pressMod("Swap Gun Hand");
             Vec3 hit = (left ? sim::left : sim::right).pos + way * 10;
             for (auto n : {"Fly Towards Gun [RG + RT]", "Platform Gun [RG + RT]", "Teleport Gun [RG + RT]", "Airstrike [RG + RT]", "Portal Gun [RG + RT / LT]", "Draw Gun [RG + RT]", "Rig Gun [RG + RT]"}) {
@@ -1952,7 +1878,7 @@ static void testPointing() {
         pressMod("Laser Pointers"); frames(2);
         CHECK(somethingAt(sim::left.pos + way * 10) && somethingAt(sim::right.pos + way * 10));
         clean();
-        for (bool left : {false, true}) {  // both grapples pull you that way
+        for (bool left : {false, true}) {
             pressMod(left ? "Left Grapple [LT]" : "Right Grapple [RT]"); sim::vel = {};
             sim::in = left ? game::Input{.leftTrigger = 1} : game::Input{.rightTrigger = 1}; frames(3);
             CHECK(length(sim::vel) > 0.1f && near(normalized(sim::vel), way, 0.02f) && somethingAt((left ? sim::left : sim::right).pos + way * 10));
@@ -1987,9 +1913,8 @@ static void testEnabledTab() {
     touch(menu::kBack); touch(0);
     touch(menu::kNext);
     CHECK(rowText(0) == "Compass" && rowText(1).empty());
-    touch(0);  // the last one on page 2: back to page 1
+    touch(0);
     CHECK(!named("Compass").enabled && rowText(7) == "Fireflies");
-    // Locked in a public lobby, like everything else
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
     frames(2);
     touch(0);
@@ -2025,7 +1950,6 @@ static void testMenuSettings() {
     touch(menu::kBack);
     pressMod("Checkbox Buttons"); pressMod("Outline Menu"); pressMod("Halo");
 
-    // Right hand: opens with B, faces out of the other palm, and the left hand presses it
     pressMod("Right Hand Menu [B]");
     sim::in = {}; sim::in.y = true; frames(2);
     CHECK(live.empty());
@@ -2047,14 +1971,12 @@ static void testMenuSettings() {
     CHECK(live.empty());
 }
 
-// Saved mods wait until your player exists; before that there is nothing for them to change
-// ---- Holding A and picking a mod opens its page ----
 static std::string aboutText() {
     for (auto* o : live)
         if (o->isText && o->visible && (o->text.find("What it does") != o->text.npos || o->text.find("WHAT IT DOES") != o->text.npos)) return o->text;
     return "";
 }
-static void ask(int button) {  // like touch(), holding A as your hand comes to the menu
+static void ask(int button) {
     float scale = menu::kScales[size_t(menuSettings.size)];
     sim::in.y = true;
     Vec3 at = (sim::left * Pose{menu::box(button).pos * scale, {}}).pos - menu::kFingertip;
@@ -2076,7 +1998,6 @@ static bool mentions(std::string const& text, std::string const& word) {
     return false;
 }
 static void testAbout() {
-    // Every mod has a text, it fits on the page, and it names the buttons that are in the mod's name
     size_t count = 0;
     for (auto& c : categories())
         for (auto& m : c.mods) {
@@ -2104,7 +2025,7 @@ static void testAbout() {
             if (bad) std::printf("bad text: %s\n", m.name.c_str());
             CHECK(!bad);
         }
-    CHECK(count == aboutCount());  // none left over from a mod that is gone
+    CHECK(count == aboutCount());
     CHECK(wrapped("aa bb", 1, false).size() == 2 && wrapped("aa bb", 9, false).size() == 1 && wrapped("", 9, false).size() == 1);
 
     clean();
@@ -2119,36 +2040,32 @@ static void testAbout() {
     touch(1);
     CHECK(rowText(0) == "Fly [A]");
     Vec3 before = sim::pos;
-    pressMod("Fly [A]");  // it is on, and A must not fly you while it is for the menu
+    pressMod("Fly [A]");
     ask(1);
     CHECK(title() == "Trigger Fly [RT]" && !named("Trigger Fly [RT]").enabled && length(sim::pos - before) == 0);
     CHECK(aboutText().find("Hold right trigger") != std::string::npos);
     CHECK(rowText(0).empty() && rowText(6).empty() && rowText(7) == "Trigger Fly [RT]" && rowText(menu::kBack) == "Return");
-    touch(3); CHECK(title() == "Trigger Fly [RT]");  // the rows under the text can't be pressed
+    touch(3); CHECK(title() == "Trigger Fly [RT]");
     dump("about-fly.tsv");
-    touch(7); CHECK(named("Trigger Fly [RT]").enabled);  // its own button works
+    touch(7); CHECK(named("Trigger Fly [RT]").enabled);
     touch(7); CHECK(!named("Trigger Fly [RT]").enabled);
     touch(menu::kNext); CHECK(title() == "Joystick Fly [LS]");
     touch(menu::kPrevious); touch(menu::kPrevious); touch(menu::kPrevious);
-    CHECK(title() == "Fly Speed");  // round to the last one
+    CHECK(title() == "Fly Speed");
     dump("about-choice.tsv");
     touch(menu::kBack);
     CHECK(aboutText().empty() && rowText(0) == "Fly [A]" && rowText(1) == "Trigger Fly [RT]");
-    // A away from the menu still flies
     sim::right = {{5, 5, 5}, {}}; frames(2);
     sim::in.a = true; frames(5); sim::in.a = false; frames(2);
     CHECK(length(sim::pos - before) > 0.1f);
-    // One that started away from the menu still opens a page, and closing the menu closes the page
     pressMod("Fly [A]");
     ask(2);
     CHECK(!aboutText().empty());
     sim::in = {}; frames(3); sim::in.y = true; frames(16);
     CHECK(aboutText().empty() && rowText(0) == "Fly [A]");
-    // Categories just open
     touch(menu::kBack);
     ask(1);
     CHECK(aboutText().empty() && rowText(0) == "Fly [A]");
-    // You can read about locked mods, but not switch them on
     sim::lobby = {true, false, "forest;DEFAULT;Infection;;"};
     frames(3);
     ask(0);
@@ -2157,17 +2074,15 @@ static void testAbout() {
     touch(menu::kBack);
     sim::lobby = {true, true, "x"};
     frames(2);
-    // Longest page, in capitals and big
     menuSettings.upper = true;
     menuSettings.hideReturn = true;
     ask(5 + kExtra);
     CHECK(aboutText().find("HOLD A TO SPEED UP") != std::string::npos && rowText(menu::kBack) == "RETURN");
     dump("about-capitals.tsv");
-    sim::in = {}; frames(3);  // closing goes back to the categories, because Return is hidden
+    sim::in = {}; frames(3);
     menuSettings = {};
     sim::in = {}; frames(3);
 
-    // Flick Jump moves your hand before the menu runs, so A must be kept from it too
     pressMod("Flick Jump [A]");
     sim::in.y = true; frames(16);
     sim::right = {(sim::left * Pose{menu::box(3).pos, {}}).pos - menu::kFingertip + rotate(sim::left.rot, {0.08f, 0, 0}), {}};
@@ -2183,12 +2098,11 @@ static void testAbout() {
     sim::right = {{5, 5, 5}, {}}; frames(2);
     sim::in.a = true;
     beforeMovement(now += 0.01);
-    CHECK(sim::hands[0].y < idle - 1);  // and it does work away from the menu
+    CHECK(sim::hands[0].y < idle - 1);
     modFrame(now);
     pressMod("Flick Jump [A]");
     sim::in = {}; frames(3);
 
-    // From the search results, and typing goes back to them
     sim::head = {{0, 2, 0}, yaw(0.5f)};
     searchSpot = {sim::head.pos, 0.5f};
     touch(menu::kSearch);
@@ -2209,7 +2123,6 @@ static void testAbout() {
     clean();
 }
 
-// The ImGui Menu, used the way you would: point, pull the trigger, scroll and grab
 static void aim(float x, float y) {
     constexpr float k = 0.70710678f;
     Quat rot = sim::panel.pose.rot;
@@ -2245,18 +2158,16 @@ static void testWindow() {
     sim::lobby = {true, true, "forest;DEFAULT;Infection;;"};
     sim::in = {};
     frames(5);
-    CHECK(!sim::panel.made);  // nothing is made while the setting is off
+    CHECK(!sim::panel.visible);
     pressMod("ImGui Menu");
     frames(5);
-    CHECK(sim::panel.visible && menuOpen);  // switching it on shows it
-    // In front of you, facing you
+    CHECK(sim::panel.visible && menuOpen);
     Vec3 to = sim::panel.pose.pos - sim::head.pos;
     CHECK(length(to) > 0.7f && length(to) < 1 && dot(normalized(to), forward(sim::panel.pose.rot)) > 0.95f);
     tapY(); CHECK(!sim::panel.visible && !menuOpen);
     tapY(); CHECK(sim::panel.visible);
     size_t objects = live.size();
 
-    // Fly is the first mod of the first category
     clickTab(1);
     int clicks = sim::clicks;
     clickRow(0);
@@ -2271,7 +2182,6 @@ static void testWindow() {
     for (int i : sim::panel.mesh.triangles) if (i < 0 || static_cast<size_t>(i) >= sim::panel.mesh.at.size()) { CHECK(!"triangle in range"); break; }
     for (auto& v : sim::panel.mesh.at) if (std::fabs(v.x) > 0.501f || std::fabs(v.y) > 0.36f) { CHECK(!"inside the window"); break; }
 
-    // Every tab opens, and every row on it can be scrolled to without leaving the window
     for (int i = 0; i < static_cast<int>(categories().size()) + 2; i++) {
         clickTab(i);
         aim(600, 400);
@@ -2279,7 +2189,6 @@ static void testWindow() {
         for (auto& v : sim::panel.mesh.at) if (std::fabs(v.x) > 0.501f || std::fabs(v.y) > 0.36f) { CHECK(!"inside the window"); break; }
     }
 
-    // Holding A opens a mod's page instead of switching it on
     clickTab(1);
     dumpWindow("window-mods-hint.mesh");
     auto askRow = [](int i, float top = 102) { sim::in.a = true; frames(2); clickRow(i, top); sim::in.a = false; frames(5); };
@@ -2289,9 +2198,9 @@ static void testWindow() {
     CHECK(!named("Trigger Fly [RT]").enabled && length(sim::pos - stood) == 0);
     dumpWindow("window-about.mesh");
     pressMod("Fly [A]");
-    clickRow(1); clickRow(8);  // where rows were: nothing but the page is there
+    clickRow(1); clickRow(8);
     CHECK(!named("Fly [A]").enabled && !anyOn());
-    int trigger = -1;  // the page's own button is somewhere under the text
+    int trigger = -1;
     for (int y = 330; y < 840 && trigger < 0; y += 20) {
         click(600, static_cast<float>(y));
         if (named("Trigger Fly [RT]").enabled) trigger = y;
@@ -2299,11 +2208,10 @@ static void testWindow() {
     CHECK(trigger > 0);
     click(600, static_cast<float>(trigger));
     CHECK(!named("Trigger Fly [RT]").enabled);
-    click(350, 126);  // Back
+    click(350, 126);
     clickRow(1);
-    CHECK(named("Trigger Fly [RT]").enabled);  // the list again
+    CHECK(named("Trigger Fly [RT]").enabled);
     clickRow(1);
-    // The list is where you left it
     aim(600, 400);
     sim::in.rightStick = {0, -1}; frames(200); sim::in.rightStick = {};
     auto listed = [] { frames(40); return sim::panel.mesh.at; };
@@ -2315,32 +2223,28 @@ static void testWindow() {
     size_t moved = 0;
     for (size_t i = 0; i < lower.size() && i < again.size(); i++) moved += length(lower[i] - again[i]) > 1e-4f;
     CHECK(lower.size() == again.size() && moved < lower.size() / 50);
-    // Letting go of A while the trigger is still down
     clickTab(2); clickRow(0); CHECK(anyOn()); clickRow(0); CHECK(!anyOn());
     aim(600, 132); sim::in.a = true; frames(5); sim::in.rightTrigger = 1; frames(6); sim::in.a = false; frames(6); sim::in.rightTrigger = 0; frames(8);
     CHECK(!anyOn());
-    clickTab(2);  // a tab closes the page
+    clickTab(2);
     clickRow(0); CHECK(anyOn()); clickRow(0);
 
-    // The trigger and grip belong to the window while you point at it, and to mods when you don't
     pressMod("Platforms [Grips]");
     objects = live.size();
     clickTab(1);
     CHECK(live.size() <= objects + 1);
 
-    // Grip moves it; it stays where you leave it
     aim(1000, 840);
     frames(3);
     Vec3 was = sim::panel.pose.pos;
     sim::in.rightGrab = true; frames(3);
-    CHECK(live.size() <= objects + 1);  // no platform
+    CHECK(live.size() <= objects + 1);
     sim::right.pos.x += 0.3f; frames(3);
     CHECK(std::fabs((sim::panel.pose.pos - was).x - 0.3f) < 0.01f);
     sim::in.rightGrab = false; frames(3);
     sim::right.pos.x -= 0.3f; frames(3);
     CHECK(std::fabs((sim::panel.pose.pos - was).x - 0.3f) < 0.01f);
     pressMod("Platforms [Grips]");
-    // It comes along when you move, and back to you when you leave it behind
     sim::pos = sim::pos + Vec3{0, 0, 2}, sim::head.pos.z += 2, sim::left.pos.z += 2, sim::right.pos.z += 2;
     Vec3 there = sim::panel.pose.pos;
     frames(3);
@@ -2349,7 +2253,6 @@ static void testWindow() {
     CHECK(length(sim::panel.pose.pos - sim::head.pos) < 1);
     sim::head.pos.x -= 5; frames(3);
 
-    // The bot's code is typed in the window too
     clickTab(static_cast<int>(std::find_if(categories().begin(), categories().end(), [](auto& c) { return c.name == "Bot"; }) - categories().begin()) + 1);
     dumpWindow("window-bot.mesh");
     clickRow(1);
@@ -2363,7 +2266,6 @@ static void testWindow() {
     CHECK(bot::code() == "QRST" && !anyOn());
     bot::setCode("");
 
-    // Search
     int search = static_cast<int>(categories().size()) + 1;
     clickTab(search);
     for (char c : {'H', 'A', 'L', 'O'}) clickKey(c);
@@ -2375,14 +2277,13 @@ static void testWindow() {
     CHECK(!named("Halo").enabled);
     clickKey(menu::kErase); clickKey(menu::kClear); clickKey(menu::kClose);
 
-    // A public lobby locks mods here too, but not settings
     sim::lobby = {true, false, "forest;DEFAULT;Infection;;"};
     frames(3);
     clickTab(1);
     clickRow(0);
     CHECK(!named("Fly [A]").enabled && !anyOn());
     dumpWindow("window-locked.mesh");
-    sim::in.a = true; frames(2); clickRow(3); sim::in.a = false;  // reading is always allowed
+    sim::in.a = true; frames(2); clickRow(3); sim::in.a = false;
     dumpWindow("window-about-locked.mesh");
     click(350, 126);
     int leaves = sim::leaves;
@@ -2396,26 +2297,23 @@ static void testWindow() {
     clickTab(settings);
     dumpWindow("window-settings.mesh");
     clickRow(row);
-    CHECK(!menuSettings.imgui && !sim::panel.visible && !menuOpen);  // and back to the one in your hand
+    CHECK(!menuSettings.imgui && !sim::panel.visible && !menuOpen);
     sim::lobby = {true, true, "forest;DEFAULT;Infection;;"};
     sim::in.y = true; frames(16);
     CHECK(rowText(1) == "Fly" || rowText(1) == categories()[0].name);
     sim::in = {}; frames(3);
 
-    // If the game can't show it, the normal menu is used
     sim::missing = {game::Need::Panel};
     menuSettings.imgui = true;
     sim::in.y = true; frames(16);
     CHECK(rowText(1) == categories()[0].name && !sim::panel.visible);
     sim::in = {}; frames(3);
     sim::missing.clear();
-    // Switched on again while the normal menu is searching
     menuSettings.imgui = false; frames(3);
     sim::in.y = true; frames(3); 
     menuSettings.imgui = true; frames(3);
     CHECK(sim::panel.visible);
     sim::in = {}; frames(3);
-    // Making it fails
     sim::panel.made = sim::panel.works = false;
     frames(3);
     CHECK(!menuOpen);
@@ -2429,8 +2327,172 @@ static void testWindow() {
     clean();
 }
 
+static void testWatchMenu() {
+    clean();
+    menuSettings = {};
+    Pose leftBefore = sim::left, rightBefore = sim::right, headBefore = sim::head, boneBefore = sim::bones[3];
+    sim::lobby = {true, true, "forest;DEFAULT;Infection;;"};
+    sim::in = {};
+    sim::right = {{5, 5, 5}, {}};
+    frames(3);
+    auto away = [] { sim::right = {{5, 5, 5}, {}}; frames(3); };
+    auto tap = [&] {
+        away();
+        sim::right = {(sim::bones[3] * Pose{{0.0892f, 0.004f, 0}, {}}).pos - menu::kFingertip, {}};
+        frames(4);
+        away();
+        frames(40);
+    };
+    auto finger = [](float x, float y, float deep) {
+        Vec3 at{(x / imgui_menu::kWidth - 0.5f) * sim::panel.scale, (imgui_menu::kHeight / 2.0f - y) / imgui_menu::kWidth * sim::panel.scale, deep};
+        sim::right = {sim::panel.pose.pos + rotate(sim::panel.pose.rot, at) - menu::kFingertip, {}};
+    };
+    auto pokeScreen = [&](float x, float y) {
+        finger(x, y, -0.04f); frames(6);
+        finger(x, y, 0.02f); frames(6);
+        finger(x, y, -0.04f); frames(6);
+        away();
+    };
+    CHECK(!sim::panel.made);
+    auto tabAt = [&](int i) { pokeScreen(i < 12 ? 100.0f : 1100.0f, 114 + 58 * static_cast<float>(i % 12)); };
+    int const every = static_cast<int>(categories().size()) + 2;
+    pressMod("Watch Menu");
+    frames(40);
+    CHECK(!sim::panel.visible && !menuOpen && modelOn(game::Bone::LeftHand, 1000));
+    tap();
+    CHECK(sim::panel.visible && menuOpen);
+    Vec3 to = sim::panel.pose.pos - sim::head.pos;
+    CHECK(length(to) > 0.5f && length(to) < 0.7f);
+    int clicks = sim::clicks;
+    tap(); CHECK(!sim::panel.visible && !menuOpen && sim::clicks == clicks + 1 && modelOn(game::Bone::LeftHand, 1000));
+    tap(); CHECK(sim::panel.visible && menuOpen);
+    for (size_t i = 0; i < 4; i++) CHECK(sim::panel.mesh.color[i].a < 0.5f);
+    dumpWindow("watch-all.mesh");
+    CHECK(sim::panel.mesh.at.size() <= 65535);
+
+    pokeScreen(400, 150);
+    CHECK(named("Fly [A]").enabled);
+    dumpWindow("watch-on.mesh");
+    {
+        auto shares = [](char const* name, int page, int pressed) {
+            Visuals v; MenuNote m;
+            frames(40);
+            auto code = codeOf(name);
+            return readNote(sim::note, v, m) && v.has(Visuals::Watch) && m.where == MenuNote::Window && m.page == page && m.pressed == pressed && m.rows[static_cast<size_t>(pressed)].code == code;
+        };
+        CHECK(shares("Fly [A]", 0, 0));
+        std::vector<std::string> names;
+        for (auto& c : categories()) for (auto& mod : c.mods) names.push_back(mod.name);
+        pokeScreen(400, 150 + 79 * 5);
+        CHECK(shares(names[10].c_str(), 1, 2));
+        pokeScreen(400, 150 + 79 * 5);
+        if (!named("Fly [A]").enabled) pokeScreen(400, 150);
+        frames(20);
+    }
+    pokeScreen(400, 150);
+    CHECK(!named("Fly [A]").enabled);
+    finger(800, 150, -0.05f); frames(6);
+    CHECK(!anyOn());
+    finger(800, 150, 0.01f); frames(3);
+    CHECK(named("Trigger Fly [RT]").enabled);
+    frames(60);
+    CHECK(named("Trigger Fly [RT]").enabled);
+    finger(800, 150, -0.008f); frames(4); finger(800, 150, 0.01f); frames(4);
+    CHECK(named("Trigger Fly [RT]").enabled);
+    finger(800, 150, -0.05f); frames(6); away();
+    pokeScreen(800, 150);
+    CHECK(!anyOn());
+    click(400, 150); click(800, 150);
+    CHECK(!anyOn());
+    away();
+    finger(400, 150, 0.02f); frames(12); away();
+    CHECK(!anyOn());
+
+    auto inside = [] { for (auto& v : sim::panel.mesh.at) if (std::fabs(v.x) > 0.501f || std::fabs(v.y) > 0.36f) return false; return true; };
+    pokeScreen(880, 800);
+    pokeScreen(400, 150);
+    CHECK(!named("Fly [A]").enabled && anyOn());
+    pokeScreen(400, 150);
+    CHECK(!anyOn());
+    pokeScreen(300, 800);
+    pokeScreen(400, 150); CHECK(named("Fly [A]").enabled); pokeScreen(400, 150);
+    pokeScreen(300, 800);
+    dumpWindow("watch-end.mesh");
+    CHECK(inside());
+    for (int i = 0; i <= every; i++) {
+        tabAt(i);
+        CHECK(inside());
+        if (i == every - 1) dumpWindow("watch-search.mesh");
+        if (categories()[3].name == "Gravity" && i == 4) dumpWindow("watch-category.mesh");
+    }
+    tabAt(every - 1);
+    for (char c : {'H', 'A', 'L', 'O'})
+        for (auto k : menu::kKeys) if (k.id == c) pokeScreen(600 - k.y * 1930, 512 + (2 * menu::kKeyStep - k.z) / menu::kKeyStep * 58);
+    dumpWindow("watch-found.mesh");
+    pokeScreen(400, 210);
+    CHECK(named("Halo").enabled);
+    pokeScreen(400, 210);
+    CHECK(!named("Halo").enabled);
+    tabAt(every);
+    sim::in.a = true; finger(400, 150, -0.05f); frames(6); finger(400, 150, 0.02f); frames(6); finger(400, 150, -0.05f); frames(6); away(); sim::in.a = false; frames(5);
+    CHECK(!named("Fly [A]").enabled);
+    dumpWindow("watch-about.mesh");
+    pokeScreen(600, 800);
+    pokeScreen(400, 150); CHECK(named("Fly [A]").enabled); pokeScreen(400, 150);
+    auto colorNow = [] { frames(4); return sim::panel.mesh.color[0]; };
+    for (int i = 0; i < static_cast<int>(menu::kThemes.size()); i++) {
+        menuSettings.theme = i;
+        Color c = colorNow();
+        auto const& p = menu::kThemes[static_cast<size_t>(i)];
+        CHECK(c.b <= std::max(p.panelA.b, p.panelB.b) + 0.02f && c.r <= std::max(p.panelA.r, p.panelB.r) + 0.02f && c.a < 0.5f);
+        if (i == 1 || i == 9) dumpWindow(i == 1 ? "watch-orange.mesh" : "watch-jarvis.mesh");
+    }
+    menuSettings.theme = 0;
+
+    tap(); CHECK(!menuOpen);
+    Vec3 step{0.4f, 0.2f, 0.1f};
+    sim::left.pos = sim::left.pos + step, sim::bones[3].pos = sim::bones[3].pos + step;
+    tap(); CHECK(menuOpen);
+    tap(); CHECK(!menuOpen);
+    tapY(); CHECK(menuOpen);
+    tapY(); CHECK(!menuOpen);
+
+    pressMod("Info Watch"); frames(3); CHECK(modelOn(game::Bone::LeftHand, 1000));
+    pressMod("Info Watch"); frames(3); CHECK(modelOn(game::Bone::LeftHand, 1000));
+
+    sim::lobby = {true, false, "forest;DEFAULT;Infection;;"};
+    frames(5);
+    tap(); CHECK(menuOpen);
+    pokeScreen(400, 150);
+    CHECK(!named("Fly [A]").enabled && !anyOn());
+    dumpWindow("watch-locked.mesh");
+    sim::lobby = {true, true, "forest;DEFAULT;Infection;;"};
+    frames(5);
+    tap();
+
+    pressMod("ImGui Menu"); frames(5);
+    CHECK(menuSettings.imgui && !menuSettings.watch && sim::panel.visible && !modelOn(game::Bone::LeftHand, 1000));
+    pressMod("Watch Menu"); frames(5);
+    CHECK(!sim::panel.visible && !menuSettings.imgui && menuSettings.watch && modelOn(game::Bone::LeftHand, 1000));
+    pressMod("Watch Menu"); frames(5);
+    CHECK(!sim::panel.visible && !menuOpen && !modelOn(game::Bone::LeftHand, 1000));
+    CHECK(std::none_of(live.begin(), live.end(), [](auto* o) { return o->visible; }));
+
+    sim::missing = {game::Need::Body};
+    pressMod("Watch Menu");
+    sim::left = leftBefore, sim::in.y = true; frames(16);
+    CHECK(rowText(1) == categories()[0].name && !sim::panel.visible);
+    sim::in = {}; frames(3);
+    pressMod("Watch Menu");
+    sim::missing.clear();
+
+    menuSettings = {};
+    sim::left = leftBefore, sim::right = rightBefore, sim::head = headBefore, sim::bones[3] = boneBefore;
+    frames(3);
+    clean();
+}
+
 #ifdef HV_STEAM
-// The Steam version's window with a mouse and a keyboard
 static void mouse(float x, float y) {
     auto& d = steam::desktop;
     d.mouseOn = 1, d.mouseX = x, d.mouseY = y;
@@ -2448,30 +2510,27 @@ static void testDesktop() {
     frames(5);
     CHECK(!screenMenu() && live.empty());
     d.toggle = 1; frames(2);
-    CHECK(screenMenu() && screenMenu()->triangles.size() > 300 && menuOpen && live.empty() && !sim::panel.visible);  // nothing in the game itself
+    CHECK(screenMenu() && screenMenu()->triangles.size() > 300 && menuOpen && live.empty() && !sim::panel.visible);
     CHECK(screenMenu()->uv.size() == screenMenu()->at.size() && screenMenu()->color.size() == screenMenu()->at.size());
     tab(1); row(0);
     CHECK(named("Fly [A]").enabled);
-    // The mouse is for the menu while it is over it, and for mods when it isn't
     d.keys = steam::kRightTrigger | steam::kRightGrab; frames(2);
     CHECK(game::input()->rightTrigger == 0 && !game::input()->rightGrab);
     d.mouseOn = 0; frames(2);
     CHECK(game::input()->rightTrigger == 1 && game::input()->rightGrab);
     d.keys = 0; frames(2);
-    // E is A
     sim::vel = {}; Vec3 from = sim::pos;
     d.keys = steam::kA; frames(10);
     CHECK(length(sim::pos - from) > 0.1f || length(sim::vel) > 1);
     d.keys = 0; frames(2);
-    // Typing is for the search and nothing else
     tab(static_cast<int>(categories().size()) + 1);
     CHECK(steam::typing);
     d.keys = steam::kA | steam::kLeftTrigger; d.moveY = 1;
     frames(2);
     CHECK(!game::input()->a && game::input()->leftTrigger == 0 && game::input()->leftStick.y == 0);
     d.keys = 0, d.moveY = 0;
-    d.toggle = 1; frames(2); CHECK(screenMenu() && steam::typing);  // Q is a letter here
-    d.toggle = 2; frames(2); CHECK(!screenMenu() && !steam::typing);  // and F8 isn't
+    d.toggle = 1; frames(2); CHECK(screenMenu() && steam::typing);
+    d.toggle = 2; frames(2); CHECK(!screenMenu() && !steam::typing);
     d.toggle = 1; frames(2); CHECK(screenMenu() && steam::typing);
     typeKeys("KEYBOARD FL\b"); typeKeys("\n");
     CHECK(named("Keyboard Fly [W A S D]").enabled);
@@ -2479,13 +2538,11 @@ static void testDesktop() {
     CHECK(!steam::typing && named("Fly [A]").enabled);
     d.toggle = 1; frames(2);
     CHECK(!screenMenu() && !menuOpen && !steam::typing && !steam::overMenu);
-    // Flying: forward, up, faster, and still when nothing is pressed
     sim::head = {{0, 2, 0}, {}};
     d.moveY = 1; frames(2); CHECK(sim::vel.z > 1 && std::fabs(sim::vel.y) < 0.01f); float slow = sim::vel.z;
     d.keys = steam::kFast; frames(2); CHECK(std::fabs(sim::vel.z - slow * 2) < 0.1f);
     d.moveY = 0; d.keys = steam::kUpKey; frames(2); CHECK(sim::vel.y > 1);
     d.keys = 0; frames(2); CHECK(length(sim::vel) < 0.01f);
-    // The lobby lock: nothing moves you in a public lobby, and the menu says so
     sim::lobby = {true, false, "forest;DEFAULT;Infection;;"};
     frames(3); sim::changes = 0; sim::vel = {1, 2, 3};
     d.keys = steam::kA | steam::kRightGrab | steam::kRightTrigger | steam::kUpKey; d.moveY = 1; d.turn = 5; frames(20);
@@ -2497,14 +2554,12 @@ static void testDesktop() {
     d.turn = 0; d.toggle = 1; frames(2);
     sim::lobby = {false, {}, {}}; frames(3);
     d.turn = 5; sim::changes = 0; frames(3); CHECK(sim::changes > 0); d.turn = 0;
-    // Your hand points where the mouse does
     sim::wallAt = -1;
     d.eye = {0, 3, -3}, d.look = normalized(Vec3{0.3f, -0.2f, 1});
     Pose hand{{0.3f, 1.7f, 0.4f}, {}}; steam::aim(hand);
     Vec3 target = d.eye + d.look * 10;
     CHECK(length(normalized(target - hand.pos) - pointing(hand)) < 0.01f);
-    d.flat = 0; Pose same{{1, 1, 1}, {}}; steam::aim(same); CHECK(same.rot.w == 1);  // with a headset it is your real hand
-    // The code for the bot is typed on the keyboard too, and nothing opens in the game
+    d.flat = 0; Pose same{{1, 1, 1}, {}}; steam::aim(same); CHECK(same.rot.w == 1);
     clean();
     sim::lobby = {false, {}, {}};
     d.flat = 1; d.toggle = 1; frames(2);
@@ -2554,8 +2609,6 @@ static void testMissing() {
     CHECK(sim::leaves == leaves + 1);
 }
 
-// ---- Your own bot, played by fake_bot.cpp ----
-// Walks the legs over a pretend floor and looks at every frame.
 static void testLegs() {
     auto at = [](Vec3 p) { return Pose{p, {}}; };
     Legs legs;
@@ -2565,7 +2618,7 @@ static void testLegs() {
         float h = p.z > 6 ? step : 0;
         return p.y >= h && p.y - h <= deepest ? std::optional(h) : std::nullopt;
     };
-    auto fingers = [](Pose foot, int i) {  // the lowest point of a foot, from its measured shape
+    auto fingers = [](Pose foot, int i) {
         (void)i;
         return foot.pos.y + std::min(0.0f, rotate(foot.rot, {0, 0.2f, 0}).y) - 0.035f;
     };
@@ -2578,7 +2631,6 @@ static void testLegs() {
         }
         CHECK(length(p.body.pos - neck - rotate(face, {0, -Legs::kHip, 0.01f})) < 1e-3f);
     };
-    // Its left hand is on your right, with the palm down and the fingers ahead
     CHECK(length(rotate(Legs::kLeftFoot, {1, 0, 0}) - Vec3{0, 1, 0}) < 1e-4f && length(rotate(Legs::kRightFoot, {1, 0, 0}) - Vec3{0, -1, 0}) < 1e-4f);
     for (Quat q : {Legs::kLeftFoot, Legs::kRightFoot}) CHECK(length(rotate(q, {0, 1, 0}) - Vec3{0, 0, 1}) < 1e-4f);
 
@@ -2587,16 +2639,15 @@ static void testLegs() {
     for (int i = 0; i < 100; i++) p = legs.update(at(neck), {}, dt, floor);
     check(p, neck, {}, "standing");
     CHECK(p.left.pos.x > 0.1f && p.right.pos.x < -0.1f);
-    CHECK(std::fabs(fingers(p.left, 0)) < 0.03f && std::fabs(fingers(p.right, 1)) < 0.03f);  // on the ground, not above it
-    {   // and the legs are straight
+    CHECK(std::fabs(fingers(p.left, 0)) < 0.03f && std::fabs(fingers(p.right, 1)) < 0.03f);
+    {
         Vec3 hip = neck + Vec3{0.13f, Legs::kShoulder - Legs::kHip, 0};
         CHECK(length(p.left.pos - hip) > 0.97f * Legs::kReach);
     }
-    // Walking at every speed: a foot on the ground stays where it is, and there always is one
     for (float speed : {0.5f, 1.5f, 3.0f}) {
         legs.reset();
         neck = {0, Legs::kHeight, 0};
-        float v = 0;  // you speed up as the mod does
+        float v = 0;
         float slid = 0, most = 0;
         int both = 0, steps = 0;
         BotPose old = legs.update(at(neck), {}, dt, floor);
@@ -2622,34 +2673,27 @@ static void testLegs() {
         std::printf("legs at %.1f m/s: slide %.1f mm, highest %.2f m, both up %d frames, %d steps\n", speed, slid * 1000, most, both, steps);
         CHECK(both == 0 && steps >= 2 && slid < 0.005f);
     }
-    // Turning on the spot takes steps too
     legs.reset(); neck = {0, Legs::kHeight, 0};
     for (int i = 0; i < 200; i++) p = legs.update({neck, yaw(std::min(1.5f, i * 0.02f))}, {}, dt, floor);
     check(p, neck, yaw(1.5f), "turning");
     CHECK(angleBetween(p.left.rot, yaw(1.5f) * euler(45, 0, 0) * Legs::kLeftFoot) < 26);
-    // A jump takes them along, and they land again
     for (int i = 0; i < 40; i++) p = legs.update(at({0, Legs::kHeight + 1, 0}), {}, dt, floor);
     CHECK(p.left.pos.y > 0.9f && p.right.pos.y > 0.9f);
     for (int i = 0; i < 40; i++) p = legs.update(at({0, Legs::kHeight, 0}), {}, dt, floor);
     CHECK(std::fabs(p.left.pos.y - Legs::kWrist) < 0.02f);
-    // Jumping while you move: they come along instead of pointing back at where you were
     for (int i = 0; i < 40; i++) p = legs.update(at({0, Legs::kHeight + 1, i * dt * 2}), {}, dt, floor);
     for (Pose const& foot : {p.left, p.right}) CHECK(std::fabs(foot.pos.z - 39 * dt * 2) < 0.1f);
-    // Something pushes you a metre away: a leg never gets longer than it is
     legs.reset();
     legs.update(at({0, Legs::kHeight, 0}), {}, dt, floor);
     for (int i = 0; i < 40; i++) check(legs.update(at({1, Legs::kHeight, 0}), {}, dt, floor), {1, Legs::kHeight, 0}, {}, "pushed");
-    // Sent ahead: the body moves on, but not further than makes sense
     legs.reset();
     for (int i = 0; i < 60; i++) p = legs.update(at({0, Legs::kHeight, i * dt * 3}), {}, dt, floor);
     auto a = legs.ahead(p, 0.05f);
     CHECK(std::fabs(a.body.pos.z - p.body.pos.z - 0.15f) < 0.02f && length(legs.ahead(p, 100).body.pos - p.body.pos) < 0.61f);
     CHECK(length(a.left.pos - p.left.pos) < 1e-5f || length(a.right.pos - p.right.pos) < 1e-5f);
-    // Teleporting takes the legs along at once
     p = legs.update(at({50, Legs::kHeight, 0}), {}, dt, floor);
     check(p, {50, Legs::kHeight, 0}, {}, "teleport");
 
-    // Twisting your back: your feet stay, and your hips go part of the way. More so the further you twist.
     legs.reset();
     neck = {0, Legs::kHeight, 0};
     auto stand = legs.update(at(neck), {}, dt, floor);
@@ -2661,18 +2705,15 @@ static void testLegs() {
         CHECK(hipsOf(p) > want * 0.25f && hipsOf(p) < want * 0.65f && hipsOf(p) / want > part);
         part = hipsOf(p) / want;
     }
-    // Too far for a back, so the feet follow
     for (int i = 0; i < 200; i++) p = legs.update(at(neck), yaw(1.3f), dt, floor);
     CHECK(angleBetween(p.left.rot, yaw(1.3f) * euler(45, 0, 0) * Legs::kLeftFoot) < 26 && std::fabs(hipsOf(p) - 1.3f) < 0.05f);
-    // Bending in every direction: your hips stay at the end of your torso and your feet on the ground
     for (Quat bend : {euler(40, 0, 0), euler(-25, 0, 0), euler(0, 0, 30), euler(30, 25, -15)}) {
         legs.reset();
         legs.update(at(neck), {}, dt, floor);
         for (int i = 0; i < 150; i++) {
             Quat now_ = mix({}, bend, std::min(1.0f, i / 60.0f));
-            // Your head moves with it while your hips stay, as when you really bend
             Vec3 top = rotate(now_, {0, Legs::kHip, 0});
-            top.y = legs.height(0);  // where the mod holds you
+            top.y = legs.height(0);
             Vec3 hips = top - rotate(now_, {0, Legs::kHip, 0});
             p = legs.update(at(top), now_, dt, floor);
             CHECK(std::fabs(legs.height(0) - top.y) < 0.02f && length(p.body.pos - hips) < 0.03f);
@@ -2680,7 +2721,6 @@ static void testLegs() {
         }
         CHECK(angleBetween(p.body.rot, stand.body.rot) > 10);
     }
-    // Bent further than a back goes, or upside down: still a sane pose
     for (Quat odd : {euler(120, 0, 0), euler(0, 0, 180), euler(179, 90, 0)}) {
         for (int i = 0; i < 20; i++) p = legs.update(at(neck), odd, dt, floor);
         for (Pose const& b : {p.body, p.left, p.right}) CHECK(std::isfinite(b.pos.x + b.pos.y + b.pos.z) && std::fabs(dot(b.rot, b.rot) - 1) < 0.01f && length(b.pos - neck) < 1.6f);
@@ -2702,11 +2742,10 @@ static void testBot() {
     pressMod("Gorilla Human [LS + A]");
     sim::changes = 0;
     frames(30);
-    CHECK(sim::changes == 0);  // nobody to carry you
+    CHECK(sim::changes == 0);
     pressMod("Stop Bot");
     CHECK(!named("Gorilla Human [LS + A]").enabled);
 
-    // Typing the code, first a wrong one
     int tab = 0, row = 0;
     for (size_t c = 0; c < categories().size(); c++)
         if (categories()[c].name == "Bot") tab = static_cast<int>(c) + 1;
@@ -2730,7 +2769,7 @@ static void testBot() {
     key(menu::kEnter);
     CHECK(floatingRow(1) == "That code isn't right" && bot::code().empty());
     key(menu::kClear);
-    type("AB234");  // a fifth letter doesn't fit
+    type("AB234");
     CHECK(floatingRow(0).rfind("AB23", 0) == 0 && floatingRow(0).size() == 5);
     dumpSearch("menu-code.tsv");
     key(menu::kEnter);
@@ -2739,9 +2778,8 @@ static void testBot() {
     frames(3);
     CHECK(named("Bot Status").label() == "Bot Status: Looking for it");
 
-    // Only a bot with the same code is found
     FakeBot real("AB23", 7), stranger("AB24", 9);
-    auto last = [&] { auto all = real.take(); return all.empty() ? Bytes(140, 99) : all.back().content; };  // 99: nothing came
+    auto last = [&] { auto all = real.take(); return all.empty() ? Bytes(140, 99) : all.back().content; };
     stranger.send(kFind, 1); stranger.sendRaw({1, 2, 3}); stranger.sendRaw(Bytes(500, 'H'));
     frames(20);
     CHECK(real.take().empty() && stranger.take().empty());
@@ -2770,12 +2808,11 @@ static void testBot() {
     answer(kLocked); CHECK(named("Bot Status").label() == "Bot Status: In a locked lobby");
     answer(kNoRoom); CHECK(named("Bot Status").label() == "Bot Status: Not in a lobby");
     answer(kReady);
-    real.send(kStatus, 2, report(kLocked)); frames(6);  // an old message again
+    real.send(kStatus, 2, report(kLocked)); frames(6);
     CHECK(named("Bot Status").label() == "Bot Status: Connected");
-    { auto now_ = real.session; real.session.fill(3); real.send(kStatus, 99, report(kLocked)); frames(6); real.session = now_; }  // from an earlier start
+    { auto now_ = real.session; real.session.fill(3); real.send(kStatus, 99, report(kLocked)); frames(6); real.session = now_; }
     CHECK(named("Bot Status").label() == "Bot Status: Connected");
 
-    // Every move reaches it, one at a time
     char const* moves[]{"Gorilla Human [LS + A]", "Drive Bot [LS + A]", "Follow Me", "Copy Me", "Mirror Me", "Ride Bot [LS + A]", "Bot Dance", "Record Bot Race", "Bot Race"};
     for (int i = 0; i < 9; i++) {
         pressMod(moves[i]);
@@ -2798,7 +2835,6 @@ static void testBot() {
     frames(80); answer(kReady);
     CHECK(last()[1] == 0);
 
-    // Body tracking: Copy and Mirror get your bent torso, while your hands stay your real ones
     pressMod("Mirror Me");
     sim::tracking = true;
     auto torsoBefore = sim::torso;
@@ -2810,8 +2846,6 @@ static void testBot() {
     { auto c = last(); Quat q; std::memcpy(&q, &c[22], 16); CHECK(angleBetween(q, sim::rig.body.rot) < 0.1f); }
     pressMod("Stop Bot");
 
-    // Gorilla Human: the bot's whole pose is worked out here, and shown under you without a delay. The simulated ground is
-    // at the same distance below everything, so its height is tested in testLegs.
     CHECK(!sim::other);
     pressMod("Gorilla Human [LS + A]");
     sim::wallAt = 1; sim::vel = {};
@@ -2821,7 +2855,6 @@ static void testBot() {
     CHECK(length(sim::other->body.pos - sim::rig.body.pos - Vec3{0, -Legs::kHip, 0}) < 0.011f && rotate(sim::other->body.rot, {0, 1, 0}).y < -0.99f);
     CHECK(length(sim::other->head.pos - sim::other->body.pos) < 1e-4f && rotate(sim::other->head.rot, {0, 1, 0}).y > 0.99f);
     {
-        // The bot is told the same pose
         auto c = last();
         Vec3 body, foot;
         std::memcpy(&body, &c[10], 12), std::memcpy(&foot, &c[66], 12);
@@ -2834,36 +2867,32 @@ static void testBot() {
     sim::wallAt = stand + 0.2f; answer(kReady); CHECK(sim::vel.y < -1.5f);
     sim::wallAt = stand; sim::vel = {}; sim::in.leftStick = {0, 1};
     frames(1);
-    { Vec3 d = flat(forward(sim::head.rot)); CHECK(dot(sim::vel, d) < 0.5f); }  // gently, so the bot can keep up
+    { Vec3 d = flat(forward(sim::head.rot)); CHECK(dot(sim::vel, d) < 0.5f); }
     for (int i = 0; i < 12; i++) answer(kReady);
     { Vec3 d = flat(forward(sim::head.rot)); CHECK(std::fabs(dot(sim::vel, d) - 3) < 0.1f); }
     sim::in = {}; for (int i = 0; i < 12; i++) answer(kReady);
     sim::in.a = true; frames(1);
     CHECK(sim::vel.y == 5.5f);
     sim::wallAt = stand + 0.6f; sim::vel.y = -2; answer(kReady);
-    CHECK(sim::vel.y == -2);   // falls by itself
+    CHECK(sim::vel.y == -2);
     sim::wallAt = stand; answer(kReady);
     CHECK(std::fabs(sim::vel.y) < 0.3f);
-    // In another lobby it isn't there, so it doesn't carry you
     room = "OTHER1"; answer(kReady); sim::vel.y = -3; frames(3);
     CHECK(!sim::other && sim::vel.y == -3 && named("Bot Status").label() == "Bot Status: In another lobby");
     CHECK((answer(kReady), last()[0] == 0));
     room = "MYROOM7"; answer(kReady);
     CHECK(sim::other);
-    // It lets go of you when the bot is gone
     sim::in = {}; frames(120); sim::vel.y = -3; frames(5);
     CHECK(sim::vel.y == -3 && !sim::other && named("Bot Status").label() == "Bot Status: Looking for it");
     sim::wallAt = -1;
     pressMod("Stop Bot");
 
-    // The bot starts again, with new numbers
     frames(72 * 6); real.take();
-    CHECK((frames(72), real.take().empty()));  // nobody there, so nothing is sent
+    CHECK((frames(72), real.take().empty()));
     real.session.fill(8); n = 0;
     real.send(kFind, 1); frames(3); answer(kReady);
     CHECK(named("Bot Status").label() == "Bot Status: Connected");
 
-    // A public lobby: not a word
     pressMod("Follow Me");
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"};
     frames(3); real.take();
@@ -2873,7 +2902,6 @@ static void testBot() {
     frames(3); real.send(kFind, 60); frames(6); n = 60; answer(kReady);
     CHECK(last()[0] == 3);
 
-    // The code is still there after a restart
     bot::setCode("");
     loadMods("save.txt");
     CHECK(bot::code() == "AB23");
@@ -2886,7 +2914,6 @@ static void testBot() {
     clean();
 }
 
-// Someone else with the menu. They do and have on exactly what your own note says.
 static sim::Player& someone(int who, Vec3 at) {
     auto& p = sim::players[who];
     p.note = sim::note;
@@ -2913,11 +2940,9 @@ static void testAdvantages() {
     CHECK(sim::tag == T::Tagged && sim::tagChanges == 1 && status.label() == "Tag Status: Tagged");
     click("Untag Self");
     CHECK(sim::tag == T::Free && sim::tagChanges == 2);
-    // Not for a lobby that someone else hosts
     sim::tag = T::NotHost;
     click("Tag Self"), click("Untag Self"), click("Anti Tag"), frames(200);
     CHECK(sim::tag == T::NotHost && sim::tagChanges == 2 && status.label() == "Tag Status: Free, not host");
-    // Once a second at most, also if the game tags you again every time
     sim::tag = T::Tagged, frames(2);
     CHECK(sim::tag == T::Free);
     sim::tagChanges = 0;
@@ -2932,7 +2957,6 @@ static void testAdvantages() {
     CHECK(sim::infectionFrom == 99);
     click("Tag to Infection"), frames(1);
     CHECK(sim::infectionFrom == 1 && !modNamed("Infection to Tag").enabled);
-    // A public lobby gets the game's own rules back
     sim::lobby = {true, false, "forest;DEFAULT;Casual;;"}, frames(200);
     CHECK(!sim::infectionFrom);
     sim::lobby = {true, true, "x"}, frames(200);
@@ -2963,7 +2987,6 @@ static void testClub() {
     auto did = [](Tags const& want) { frames(72); bool same = sim::tags == want; sim::tags.clear(); return same; };
     char const* buttons[]{"Tag All", "Untag All", "Tag Random", "Tag Nearest", "Tag Farthest"};
     char const* auras[]{"Tag Aura", "Grip Tag Aura [RG]", "Untag Aura [RG]", "Tag Aura All", "No Tagging"};
-    // Anywhere else nothing happens: another code, a lobby that isn't private, and someone else's lobby
     auto nothing = [&] {
         reset(), sim::crowd[1].tagged = true;
         sim::in = {.rightGrab = true};
@@ -2996,17 +3019,14 @@ static void testClub() {
     CHECK(did({{3, true}}));
     click("Tag Random");
     CHECK(did({{2, true}}));
-    // Only one can be it
     reset(), sim::oneIt = true, click("Tag All");
     CHECK(did({{1, true}}));
     sim::oneIt = false;
-    // They go one after another, and stop when you leave
     reset(), click("Tag All"), frames(2);
     CHECK(sim::tags.size() == 1);
     sim::room = "MYROOM7", frames(72), sim::room = "HYPERVIPER", frames(72);
     CHECK(sim::tags.size() == 1);
 
-    // Auras: 4 meters, and only while you are tagged
     for (int i = 0; i < 3 && modNamed("Tag Aura Range").label() != "Tag Aura Range: Normal"; i++) click("Tag Aura Range");
     CHECK(modNamed("Tag Aura Range").label() == "Tag Aura Range: Normal");
     reset(), click("Tag Aura"), frames(72);
@@ -3027,7 +3047,6 @@ static void testClub() {
     click("No Tagging");
     CHECK(!sim::noTagging);
 
-    // Guns: whoever your hand points at, once for every pull
     auto hand = sim::right;
     auto wall = sim::wallAt;
     sim::right = {{0, 2, 0}, {}}, sim::wallAt = 30;
@@ -3044,7 +3063,6 @@ static void testClub() {
     CHECK(did({{2, false}}));
     aim("Tag All Except Gun [RG + RT]");
     CHECK(sim::tags.size() == 2 && !sim::crowd[1].tagged);
-    // Not the host: you go to them, tag them, and come back
     sim::right = hand, sim::wallAt = wall;
     auto walk = [&](int n) { for (int i = 0; i < n; i++) { Vec3 at = sim::pos; frames(1); sim::head.pos = sim::head.pos + (sim::pos - at); } };
     sim::tag = T::NotHost, sim::meTagged = false, reset();
@@ -3058,13 +3076,10 @@ static void testClub() {
     CHECK(sim::tags.empty() && length(sim::head.pos - sim::crowd[0].at) < 0.6f);
     walk(250);
     CHECK((sim::tags == Tags{{1, true}, {2, true}, {3, true}}) && sim::touches == 3 && length(sim::pos - home) < 0.1f);
-    // Untagging needs the host
     sim::tags.clear(), click("Untag All"), sim::in = {.rightGrab = true}, click("Untag Aura [RG]"), walk(100), click("Untag Aura [RG]"), sim::in = {};
     CHECK(sim::tags.empty() && sim::crowd[0].tagged && length(sim::pos - home) < 0.1f);
-    // Another code: nobody gets tagged
     reset(), sim::room = "MYROOM7", click("Tag All"), walk(100);
     CHECK(sim::tags.empty() && length(sim::pos - home) < 0.1f);
-    // Tag Self goes to a tagged player's hand, for 3 seconds at most
     sim::meTagged = false, sim::crowd[2].tagged = true, sim::crowd[2].hand = sim::crowd[2].at + Vec3{1, 0, 0};
     click("Tag Self"), walk(20);
     CHECK(length(sim::head.pos - sim::crowd[2].hand) < 0.1f);
@@ -3089,17 +3104,14 @@ static void testConsent() {
     auto& ask = modNamed("Ask to Join");
     frames(20);
     CHECK(ask.label() == "Ask to Join: 0 of 2 agreed" && all() == Who{});
-    // Without a question the sign means nothing, also when they are still holding it as you ask
     sign(0, true), frames(72 * 5);
     CHECK(all() == Who{});
     click("Ask to Join"), frames(72);
     CHECK(all() == Who{});
-    // Too short
     sign(0, false), frames(20), sign(0, true), frames(72 * 2), sign(0, false), frames(72 * 2);
     CHECK(all() == Who{});
     sign(0, true, true), frames(72 * 4);
     CHECK(all() == Who{1} && ask.label().rfind("Ask to Join: 1 of 2 agreed, ", 0) == 0);
-    // Holding on doesn't change it back. The same sign later stops it, also without a question
     frames(72 * 5);
     CHECK(all() == Who{1});
     sign(0, false, true), frames(72 * 60);
@@ -3108,13 +3120,11 @@ static void testConsent() {
     CHECK(all() == Who{});
     sign(0, false), frames(20), sign(0, true), frames(72 * 4), sign(0, false);
     CHECK(all() == Who{});
-    // Everyone, then one leaves and another player comes
     click("Ask to Join"), sign(0, true), sign(1, true), frames(72 * 4), sign(0, false), sign(1, false);
     CHECK((all() == Who{1, 2}));
     auto two = sim::crowd[1];
     sim::crowd.pop_back(), frames(72 * 6), sim::crowd.push_back(two), frames(20);
     CHECK(all() == Who{1});
-    // Another lobby starts with nobody, and a public one never works
     sim::room = "JOHN124", frames(20);
     CHECK(all() == Who{});
     click("Ask to Join"), sign(0, true), frames(72 * 4), sign(0, false);
@@ -3146,7 +3156,6 @@ static void testProjectiles() {
     click("Projectile");
     CHECK(pickedProjectile() == "SnowballProjectile");
 
-    // Eight a second, and only while the button is held
     sim::right = {{0.3f, 1.5f, 0.4f}, euler(-90, 0, 0)};
     auto during = [&](char const* name, game::Input in) {
         sim::thrown.clear(), sim::in = {};
@@ -3168,12 +3177,11 @@ static void testProjectiles() {
     CHECK(length(drop.vel - Vec3{0, -6, 0}) < 0.01f && drop.at.y < sim::right.pos.y && length(drop.at - sim::right.pos) < 0.3f);
     auto shot = during("Projectile Launcher [RG]", {.rightGrab = true});
     CHECK(length(shot.vel - pointing(sim::right) * 50) < 0.01f && length(shot.at - sim::right.pos) < 0.3f);
-    sim::right.rot = {};  // points at the floor
+    sim::right.rot = {};
     size_t before = live.size();
     auto spawned = during("Projectile Gun [RG + RT]", {.rightGrab = true, .rightTrigger = 1});
     CHECK(length(spawned.vel) > 5 && live.size() == before);
 
-    // None loaded, a pick that isn't loaded, and a random one
     click("Random Projectile"), click("Projectile Launcher [RG]");
     sim::thrown.clear(), sim::in.rightGrab = true;
     seconds(40);
@@ -3188,7 +3196,6 @@ static void testProjectiles() {
     sim::throwables = all;
     seconds(3);
     CHECK(!sim::thrown.empty() && sim::thrown.back().id == "SnowballProjectile");
-    // Everyone in the lobby sees eight a second, from your hand, however many mods are on
     click("Projectile Launcher [RG]");
     for (auto* name : {"Spam Projectile [A]", "Projectile Launcher [RG]", "Projectile Gun [RG + RT]"}) {
         sim::in = {}, click(name), sim::lobbyThrows.clear(), seconds(1);
@@ -3198,7 +3205,6 @@ static void testProjectiles() {
         CHECK(sim::lobbyThrows.size() >= 28 && sim::lobbyThrows.size() <= 33);
         for (auto& s : sim::lobbyThrows) CHECK(s.id == "SnowballProjectile" && length(s.at - sim::right.pos) < 0.3f && length(s.vel) > 5 && length(s.vel) < 51);
         click(name);
-        // The same on your own screen
         if (name[0] != 'P' || name[11] == 'L') for (size_t i = 1; i <= 5; i++) CHECK(length((sim::lobbyThrows.end() - long(i))->vel - (sim::thrown.end() - long(i))->vel) < 0.01f);
     }
     click("Random Projectile"), click("Spam Projectile [A]"), click("Projectile Launcher [RG]");
@@ -3208,8 +3214,7 @@ static void testProjectiles() {
     CHECK(kinds.size() == 4 && sim::lobbyThrows.size() <= 322);
     click("Random Projectile");
     sim::deaf = true, sim::lobbyThrows.clear(), seconds(1), sim::deaf = false, frames(16);
-    CHECK(sim::lobbyThrows.size() >= 1 && sim::lobbyThrows.size() <= 3);  // as soon as it can
-    // Not in a public lobby
+    CHECK(sim::lobbyThrows.size() >= 1 && sim::lobbyThrows.size() <= 3);
     sim::lobby = {true, false, "forest;DEFAULT;Infection;;"};
     frames(3), sim::thrown.clear(), sim::lobbyThrows.clear(), seconds(2);
     CHECK(sim::thrown.empty() && sim::lobbyThrows.empty());
@@ -3217,7 +3222,6 @@ static void testProjectiles() {
     sim::right = {{5, 5, 5}, {}};
 }
 static void testOthers() {
-    // Every name has its own number
     std::set<unsigned> codes{codeOf(kMainMenu), codeOf(kEnabledList), codeOf(kSearchPage), codeOf(kCodePage)};
     size_t names = 4;
     for (auto& c : categories()) {
@@ -3228,7 +3232,6 @@ static void testOthers() {
     for (auto* n : Visuals::kNames) CHECK(modNamed(n).name == n);
     for (auto* n : Effects::kNames) CHECK(modNamed(n).name == n);
 
-    // What you write is what they read
     Visuals v{.on = 0x80001235u, .theme = 1, .reps = 4, .held = -1, .bell = {12.35f, -3.1f, 700}, .shape = -0.5f, .fps = 90}, v2;
     MenuNote m, m2;
     m.where = MenuNote::Floating, m.size = 2, m.rightHand = m.reading = m.outline = true, m.at = {-8, 2.05f, 3}, m.yaw = 1.5708f, m.pitch = -0.17453f;
@@ -3236,9 +3239,8 @@ static void testOthers() {
     auto text = writeNote(v, m);
     CHECK(text.size() < 200 && readNote(text, v2, m2));
     CHECK(writeNote(v2, m2) == text && v2.on == v.on && length(v2.bell - v.bell) < 0.05f && m2.rows[2].value == 30 && m2.reading && !m2.flip && length(m2.at - m.at) < 0.05f);
-    // Anything else isn't shown, and can't break anything
     for (size_t i = 0; i < text.size(); i++) {
-        CHECK(i == text.find(';', 2) || i + 1 == text.find(';', 2) || !readNote(text.substr(0, i), v2, m2));  // without a menu is fine
+        CHECK(i == text.find(';', 2) || i + 1 == text.find(';', 2) || !readNote(text.substr(0, i), v2, m2));
         for (char c : {'9', '-', ';', ',', 'z', '\0', '\xff', ' '}) {
             auto bad = text;
             bad[i] = c;
@@ -3246,7 +3248,23 @@ static void testOthers() {
             CHECK(v2.theme >= 0 && v2.theme < int(menu::kThemes.size()) && m2.size >= 0 && m2.size < int(menu::kScales.size()) && m2.pressed < menu::kButtonCount && v2.held <= 1 && v2.reps <= 5);
         }
     }
-    for (auto* bad : {"", "1", "1;", "hello", "2;0,0,0,-1,0,0,0,0,72", "1;0,0,0,-1,0,0,0,0,72;", "1;0,99999999999,0,-1,0,0,0,0,72"}) CHECK(!readNote(bad, v2, m2));
+    for (auto* bad : {"", "1", "1;", "hello", "1;0,0,0,-1,0,0,0,0,72;", "1;0,99999999999,0,-1,0,0,0,0,72"}) CHECK(!readNote(bad, v2, m2));
+    {
+        auto swap = [](std::string s, std::string const& a, std::string const& b) { CHECK(s.find(a) != std::string::npos); return s.replace(s.find(a), a.size(), b); };
+        CHECK(readNote("2" + text.substr(1), v2, m2) && m2.rows[2].value == 30 && v2.on == v.on);
+        CHECK(readNote(swap(text, "1;80001235,1,", "1;80001235,57,"), v2, m2) && v2.on == v.on && m2.reading && v2.theme < int(menu::kThemes.size()));
+        CHECK(readNote(swap(text, ";2,2,", ";2,44,"), v2, m2) && m2.size < int(menu::kScales.size()) && m2.where == MenuNote::Floating);
+        CHECK(readNote(swap(text, ",90;", ",90,5,-3,abc;"), v2, m2) && v2.fps == 90 && m2.page == 3);
+        CHECK(readNote(swap(text, ",4,7;", ",4,7,11;"), v2, m2) && m2.presses == 7 && m2.rows[2].value == 30);
+        CHECK(readNote(text + ";more,1;2", v2, m2) && m2.rows[2].value == 30);
+        CHECK(!readNote(text.substr(0, text.size() - 3), v2, m2) && v2.on == v.on && v2.fps == 90 && m2.where == MenuNote::Closed);
+        for (int i = 0; i < int(menu::kThemes.size()); i++) {
+            Visuals t = v; t.theme = i;
+            auto sent = writeNote(t, m);
+            auto old = sent.substr(sent.find(',') + 1);
+            CHECK(std::atoi(old.c_str()) < 9 && readNote(sent, v2, m2) && v2.theme == i && v2.on == v.on);
+        }
+    }
     CHECK(!readNote(text + "0", v2, m2) && !readNote(std::string(5000, '1'), v2, m2));
 
     clean();
@@ -3260,12 +3278,10 @@ static void testOthers() {
     size_t before = live.size();
     int sent = sim::sent;
     seconds(5);
-    CHECK(!hideFromOthers && !modNamed("Hide From Menu Users").enabled);  // sharing is on from the start
-    // With nothing on, only that you use the menu, and only once
+    CHECK(!hideFromOthers && !modNamed("Hide From Menu Users").enabled);
     std::string const idle = sim::note;
     CHECK(readNote(idle, v2, m2) && v2.on == 0 && m2.where == MenuNote::Closed && sim::sent == sent);
 
-    // Without something this can't do without, it says what. Without the rest, the menu is still shared.
     sim::missing.insert(game::Need::Others);
     frames(2);
     CHECK(othersStatus() == "HyperViper users: can't find PostTick");
@@ -3279,15 +3295,14 @@ static void testOthers() {
     sim::missing.clear(), sim::players.clear();
     seconds(0.5);
 
-    // The count of menu users
     CHECK(othersStatus() == "HyperViper users: 0 of 0");
     sim::players[1].note = idle, sim::players[2].note = "", sim::players[3].note = "2;new";
     seconds(0.5);
-    CHECK(othersStatus() == "HyperViper users: 1 of 3, 1 on another build");
+    CHECK(othersStatus() == "HyperViper users: 2 of 3, 1 on another build");
     sim::in.y = true;
     seconds(1);
     bool counted = false;
-    for (auto* o : live) counted = counted || (o->isText && o->text.find("HyperViper users: 1 of 3") != std::string::npos);
+    for (auto* o : live) counted = counted || (o->isText && o->text.find("HyperViper users: 2 of 3") != std::string::npos);
     CHECK(counted);
     dump("menu-count.tsv");
     sim::in.y = false;
@@ -3296,16 +3311,15 @@ static void testOthers() {
     CHECK(sim::note.empty() && othersStatus().find("you're hidden") != std::string::npos);
     click("Hide From Menu Users");
     seconds(1);
-    sim::stuck = true, sim::note = "";  // the server doesn't take it
+    sim::stuck = true, sim::note = "";
     seconds(5);
     CHECK(othersStatus().find("yours isn't arriving") != std::string::npos);
     sim::stuck = false;
     seconds(7);
-    CHECK(sim::note == idle && othersStatus() == "HyperViper users: 1 of 3, 1 on another build");
+    CHECK(sim::note == idle && othersStatus() == "HyperViper users: 2 of 3, 1 on another build");
     sim::players.clear();
     seconds(0.5);
 
-    // The menu: page, rows and what is pressed
     Vec3 there{0, 0, 3};
     sim::left = {{-0.3f, 1.7f, 0.4f}, {}};
     touch(1), touch(0), touch(menu::kNext);
@@ -3319,13 +3333,11 @@ static void testOthers() {
     for (auto& r : mine) CHECK(says(there, r));
     for (auto* b : {"<", ">", "Disconnect", "Return"}) CHECK(says(there, b));
     CHECK(near(there) > 30);
-    // The menu is on their hand and turns with it
     auto titleAt = [&] { for (auto* o : live) if (o->isText && o->text == mine[0] && length(o->pose.pos - friendly.body.left.pos) < 0.5f) return o->pose.pos; return Vec3{}; };
     Vec3 was = titleAt();
     friendly.body.left.pos = friendly.body.left.pos + Vec3{0, 0.2f, 0};
     frames(1);
     CHECK(length(titleAt() - was - Vec3{0, 0.2f, 0}) < 1e-3f);
-    // They press something
     touch(0);
     seconds(0.4);
     friendly.note = sim::note;
@@ -3336,14 +3348,13 @@ static void testOthers() {
     seconds(5);
     CHECK(says(there, "Page 2 of " + std::to_string(menu::Navigator::pages(int(categories()[0].mods.size()), menu::kRows))));
     CHECK(sim::note.find("Fly") == std::string::npos);
-    {   // for tests/render.py: their menu as they see it
+    {
         auto keep = std::exchange(sim::left, friendly.body.left);
         auto all = live;
         std::erase_if(live, [&](auto* o) { return length(o->pose.pos - friendly.body.left.pos) > 0.6f; });
         dump("menu-other.tsv");
         live = all, sim::left = keep;
     }
-    // Too far away to read, so it isn't made. It comes back when they do.
     auto was2 = friendly.body;
     friendly.body.head.pos.z += 30;
     frames(2);
@@ -3351,7 +3362,6 @@ static void testOthers() {
     friendly.body = was2;
     frames(2);
     CHECK(says(there, mine[1]));
-    // Words that they search for, and the code of a bot, stay with them
     sim::players.clear();
     seconds(0.5);
     sim::in = {};
@@ -3361,7 +3371,6 @@ static void testOthers() {
     seconds(1);
     CHECK(sim::note == idle);
 
-    // Every visual mod, on someone else's monkey
     menuSettings = {};
     for (auto const* all : {"Visual", "Effects"})
         for (auto& c : categories()) {
@@ -3374,7 +3383,7 @@ static void testOthers() {
                 std::string note = sim::note;
                 CHECK((note == idle) == !shared);
                 if (shared) {
-                    click(mod.name.c_str());  // now only they have it
+                    click(mod.name.c_str());
                     seconds(4);
                     CHECK(sim::note == idle);
                     size_t none = live.size();
@@ -3389,7 +3398,7 @@ static void testOthers() {
                     bool seen = live.size() > none || body || p.bodyHidden;
                     if (!seen) std::printf("not seen on others: %s\n", mod.name.c_str());
                     CHECK(seen && !sim::monkeyHidden);
-                    p.note = idle;  // they switch it off
+                    p.note = idle;
                     seconds(0.5);
                     CHECK(!p.bodyHidden);
                     sim::players.clear();
@@ -3400,16 +3409,44 @@ static void testOthers() {
             }
         }
 
-    // It isn't sent more than four times a second, however fast things change
     click("Weight Monkey"), click("Workout Monkey"), click("Info Watch");
     sent = sim::sent;
     for (int i = 0; i < 40; i++) { click("Show Pointers"); frames(18); }
     CHECK(sim::sent - sent <= 42 && sim::sent > sent);
     sent = sim::sent;
     seconds(10);
-    CHECK(sim::sent - sent < 12);  // the shape and the frame rate can still change
+    CHECK(sim::sent - sent < 12);
 
-    // Three others at once, then one leaves
+    {
+        Vec3 spot{0, 0, 4};
+        someone(8, spot);
+        seconds(1);
+        size_t all = near(spot);
+        CHECK(all > 0 && othersStatus() == "HyperViper users: 1 of 1");
+        sim::players[8].there = false;
+        seconds(1);
+        CHECK(near(spot) == 0 && othersStatus() == "HyperViper users: 1 of 1");
+        sim::players[8].there = true;
+        seconds(1);
+        CHECK(near(spot) > 0 && othersStatus() == "HyperViper users: 1 of 1");
+        sim::players[8].there = false;
+        frames(8);
+        CHECK(near(spot) > 0);
+        sim::players[8].there = true;
+        seconds(1);
+        int moved = 0;
+        for (auto* o : live) if (o->whose == 8) moved++, o->text = "old";
+        sim::players[8].rig = 2;
+        frames(3);
+        int fresh = 0, stale = 0;
+        for (auto* o : live) if (o->whose == 8) (o->text == "old" ? stale : fresh)++;
+        CHECK(moved > 0 && fresh > 0 && stale == 0);
+        sim::players[8].note = "9;from the future";
+        seconds(1);
+        CHECK(near(spot) == 0 && othersStatus() == "HyperViper users: 1 of 1, 1 on another build");
+        sim::players.clear();
+        seconds(1);
+    }
     for (int i = 0; i < 3; i++) someone(3 + i, {float(i) * 3 - 3, 0, 4});
     seconds(1);
     CHECK(near({-3, 0, 4}) > 0 && near({3, 0, 4}) > 0);
@@ -3417,7 +3454,6 @@ static void testOthers() {
     seconds(0.5);
     CHECK(near({-3, 0, 4}) == 0 && near({3, 0, 4}) > 0);
 
-    // Hidden: they can't see yours, and you still see theirs
     click("Hide From Menu Users");
     seconds(1.5);
     CHECK(sim::note.empty() && near({3, 0, 4}) > 0);
@@ -3425,7 +3461,6 @@ static void testOthers() {
     seconds(1);
     CHECK(!sim::note.empty());
 
-    // In a public lobby nothing is sent or shown, and the note goes away even if the first tries fail
     sim::stuck = true;
     sim::lobby = {true, false, "forest;DEFAULT;Infection;;"};
     seconds(0.5);
@@ -3436,7 +3471,6 @@ static void testOthers() {
     CHECK(sim::note.empty());
     seconds(5);
     CHECK(sim::sent == sent && sim::note.empty() && othersStatus().empty());
-    // The same when you leave a private one for no lobby at all
     sim::lobby = {true, true, "forest;DEFAULT;Infection;;"};
     seconds(1);
     CHECK(!sim::note.empty());
@@ -3489,7 +3523,7 @@ int main() {
     testLateStart();
     testMissing();
     CHECK(sim::clicks > 100);
-    touch(1);  // open Fly for the pictures
+    touch(1);
     touch(0);
     touch(3);
     CHECK(rowText(0) == "Fly [A]");
@@ -3502,8 +3536,9 @@ int main() {
     dump("menu-main.tsv");
     sim::in = {};
     frames(1);
-    CHECK(live.empty());  // closing the menu leaves nothing behind
-    testWindow();  // last, because it ends with a game that can't show it
+    CHECK(live.empty());
+    testWatchMenu();
+    testWindow();
     std::printf(failures ? "%d failed\n" : "all passed\n", failures);
     return failures != 0;
 }

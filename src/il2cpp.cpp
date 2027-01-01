@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "il2cpp.hpp"
 
 #include <algorithm>
@@ -16,7 +15,6 @@ struct Il2CppAssembly;
 struct Il2CppImage;
 struct Il2CppType;
 
-// name, return type, parameters
 #define IL2CPP_API(X)                                                                          \
     X(domain_get, Il2CppDomain*, ())                                                           \
     X(domain_get_assemblies, Il2CppAssembly const**, (Il2CppDomain const*, size_t*))           \
@@ -64,7 +62,7 @@ struct Api {
     IL2CPP_API(X)
 #undef X
 } api;
-}  // namespace
+}
 
 namespace il2cpp {
 
@@ -134,7 +132,6 @@ MethodInfo const* findMethod(Il2CppClass* c, char const* name,
             uint32_t i = 0;
             for (auto want : params) {
                 char* got = api.type_get_name(api.method_get_param(m, i++));
-                // Nested types are written A+B or A.B depending on the Unity version.
                 for (char* p = got; p && *p; p++) if (*p == '+') *p = '.';
                 same = same && got && want == got;
                 if (got) api.free(got);
@@ -159,7 +156,7 @@ Result invoke(MethodInfo const* m, Il2CppObject* self, void** args, bool virt) {
     Il2CppObject* exception = nullptr;
     auto* value = api.runtime_invoke(m, self, args, &exception);
     if (!exception) return {true, value};
-    static int logged = 0;  // a failure can repeat every frame, so don't flood the log
+    static int logged = 0;
     if (logged++ < 20)
         LOGE("%s threw %s", api.method_get_name(m),
              api.class_get_name(api.object_get_class(exception)));
@@ -198,8 +195,6 @@ Il2CppObject* readStaticObject(FieldInfo* f) {
 
 void* replaceVirtual(Il2CppClass* c, MethodInfo const* m, void* hook) {
     if (!c || !m || !m->methodPointer) return nullptr;
-    // The table is at the end of the class. Where exactly depends on the Unity version, so look for the
-    // method itself, without leaving the memory the class is in.
     constexpr uintptr_t kMost = 0x140 + 16 * 600;
     auto begin = reinterpret_cast<uintptr_t>(c), end = begin;
     std::ifstream maps("/proc/self/maps");
@@ -214,9 +209,6 @@ void* replaceVirtual(Il2CppClass* c, MethodInfo const* m, void* hook) {
     return replaceTableEntries(reinterpret_cast<uintptr_t*>(begin), reinterpret_cast<uintptr_t*>(end), m, m->methodPointer, hook);
 }
 
-// Unity calls these through the address stored in the MethodInfo, so replacing that address is enough. It is one
-// aligned write, so it's safe while the game is running. Newer Unity versions keep a second copy right after it;
-// replace that too if it matches.
 void replaceMessage(MethodInfo const* m, void* hook, void** original) {
     auto* slots = reinterpret_cast<void**>(const_cast<MethodInfo*>(m));
     void* old = *original = slots[0];
@@ -236,7 +228,6 @@ std::string toString(Il2CppObject* str) {
     std::string out;
     int32_t n = api.string_length(str);
     char16_t const* chars = api.string_chars(str);
-    // Only used to look for ASCII markers, so other characters become '?'.
     for (int32_t i = 0; i < n; i++) out += chars[i] < 128 ? static_cast<char>(chars[i]) : '?';
     return out;
 }
@@ -262,4 +253,4 @@ void Ref::reset() {
 }
 Il2CppObject* Ref::get() const { return handle_ ? api.gchandle_get_target(handle_) : nullptr; }
 
-}  // namespace il2cpp
+}

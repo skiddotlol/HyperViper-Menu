@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "effects.hpp"
 
 using namespace props;
@@ -8,7 +7,7 @@ constexpr Vec3 kUp{0, 1, 0};
 float seconds() { return static_cast<float>(clock_); }
 Vec3 around(float angle, float radius, float y) { return {std::cos(angle) * radius, y, std::sin(angle) * radius}; }
 Vec3 torso(Body const& b) { return b.head.pos - kUp * 0.35f; }
-}  // namespace
+}
 
 void Effects::trail(bool left, Body const& b, bool rainbows) {
     if (!ready_[left ? LeftTrail : RightTrail](0.04)) return;
@@ -113,7 +112,7 @@ void Effects::stop(Kind k) {
         case SparkleHands: return sparks_.clear();
         case LaserPointers: return lasers_.clear();
         case DiscoFloor: return floors_.clear();
-        case LeftTrail: case RightTrail: case kCount: return;  // trails fade by themselves
+        case LeftTrail: case RightTrail: case kCount: return;
     }
 }
 void Effects::expire() { for (auto* p : {&trails_, &crumbs_, &sparks_, &floors_}) p->expire(); }

@@ -1,4 +1,3 @@
-# Builds build/libhyperviper-menu-scotland2.so. Needs the Android NDK, CMake and Ninja.
 param([string]$Ndk = $env:ANDROID_NDK_HOME)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

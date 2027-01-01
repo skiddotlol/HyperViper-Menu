@@ -1,4 +1,3 @@
-# Draws the smooth shapes that tests.cpp dumped, the way the headset would. Usage: python render_models.py out.png file:x,y,z:tx,ty,tz:zoom ...
 import sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -16,7 +15,7 @@ def draw(spec):
         d = at - eye; z = d @ f; sx, sy = W / 2 + d @ x / z * zoom, H / 2 - d @ y / z * zoom
         for a, b, c in tri:
             X, Y = sx[[a, b, c]], sy[[a, b, c]]; area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0])
-            if area <= 0 or min(z[[a, b, c]]) < .02: continue   # Unity draws triangles that go clockwise on screen
+            if area <= 0 or min(z[[a, b, c]]) < .02: continue
             x0, x1, y0, y1 = max(0, int(X.min())), min(W - 1, int(X.max()) + 1), max(0, int(Y.min())), min(H - 1, int(Y.max()) + 1)
             if x0 > x1 or y0 > y1: continue
             gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5)

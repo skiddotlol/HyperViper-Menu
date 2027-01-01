@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <algorithm>
 #include <vector>
@@ -6,7 +5,6 @@
 #include "game.hpp"
 #include "menu_state.hpp"
 
-// A box with rounded corners, made of cubes and flat columns. With slices, its color can change from top to bottom.
 class Rounded {
 public:
     bool alive() const { return !parts_.empty() && parts_[0].object.alive(); }
@@ -32,12 +30,11 @@ public:
             cube({}, {s.x, y, s.z}, 0);
             cube({}, {s.x, s.y, z}, 0);
         }
-        // Slightly thinner, so they don't flicker where they overlap a slice of another color
         Vec3 corner{2 * r, s.x / 2 - 0.0002f, 2 * r};
-        constexpr Quat kFlat{0, 0, -menu::kHalf, menu::kHalf};  // a column stands along y, and these face out along x
+        constexpr Quat kFlat{0, 0, -menu::kHalf, menu::kHalf};
         for (float side : {-1.0f, 1.0f})
             for (float end : {-1.0f, 1.0f}) {
-                if ((side > 0 && y < 1e-5f) || (end > 0 && z < 1e-5f)) continue;  // already there
+                if ((side > 0 && y < 1e-5f) || (end > 0 && z < 1e-5f)) continue;
                 parts_.push_back({game::Object::shape(game::Shape::Column, corner, {}, false), {0, side * y / 2, end * z / 2}, corner, kFlat,
                                   end > 0 ? 0.0f : 1.0f});
             }
@@ -45,7 +42,7 @@ public:
     void destroy() { for (auto& p : parts_) p.object.destroy(); parts_.clear(); }
     void setVisible(bool on) { for (auto& p : parts_) p.object.setVisible(on); }
     void setColor(Color c) { for (auto& p : parts_) p.object.setColor(c); }
-    template <class F> void setColors(F colorAt) { for (auto& p : parts_) p.object.setColor(colorAt(p.level)); }  // 0 = top, 1 = bottom
+    template <class F> void setColors(F colorAt) { for (auto& p : parts_) p.object.setColor(colorAt(p.level)); }
     void place(Pose hand, float scale, bool resize, float sink = 0) {
         for (auto& p : parts_) {
             if (resize) p.object.setSize(p.size * scale);

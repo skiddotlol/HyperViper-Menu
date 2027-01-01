@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Plain math types laid out exactly like UnityEngine.Vector3/Quaternion/Color.
 #pragma once
 #include <cmath>
 
@@ -19,7 +17,7 @@ inline Vec3 rotate(Quat q, Vec3 v) {
     Vec3 t = cross(u, v) * 2.0f;
     return v + t * q.w + cross(u, t);
 }
-inline Quat inverse(Quat q) { return {-q.x, -q.y, -q.z, q.w}; }  // unit quaternions only
+inline Quat inverse(Quat q) { return {-q.x, -q.y, -q.z, q.w}; }
 inline Quat operator*(Quat a, Quat b) {
     return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
             a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
@@ -28,7 +26,6 @@ inline Quat operator*(Quat a, Quat b) {
 }
 
 struct Pose { Vec3 pos; Quat rot; };
-// The world pose of something at `local`, measured from `parent`.
 inline Pose operator*(Pose parent, Pose local) {
     return {parent.pos + rotate(parent.rot, local.pos), parent.rot * local.rot};
 }
@@ -42,22 +39,18 @@ inline Vec3 forward(Quat q) { return rotate(q, {0, 0, 1}); }
 inline Vec3 right(Quat q) { return rotate(q, {1, 0, 0}); }
 inline Quat yaw(float radians) { return {0, std::sin(radians / 2), 0, std::cos(radians / 2)}; }
 inline float yawOf(Quat q) { Vec3 f = forward(q); return std::atan2(f.x, f.z); }
-// How far it is turned around the vertical, however it leans
 inline float twistOf(Quat q) { return std::remainder(2 * std::atan2(q.y, q.w), 2 * kPi); }
-// A rotation whose z axis points along `d`.
 inline Quat lookAlong(Vec3 d) {
     d = normalized(d);
     float pitch = -std::asin(std::fmin(1.0f, std::fmax(-1.0f, d.y)));
     return yaw(std::atan2(d.x, d.z)) * Quat{std::sin(pitch / 2), 0, 0, std::cos(pitch / 2)};
 }
-// Degrees, in the same order as Unity's Quaternion.Euler.
 inline Quat euler(float x, float y, float z) {
     float h = kPi / 360;
     return yaw(y * 2 * h) * Quat{std::sin(x * h), 0, 0, std::cos(x * h)} * Quat{0, 0, std::sin(z * h), std::cos(z * h)};
 }
 inline float dot(Quat a, Quat b) { return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; }
 inline float angleBetween(Quat a, Quat b) { return std::acos(std::fmin(1.0f, std::fabs(dot(a, b)))) * 360 / kPi; }
-// Part of the way from `a` to `b`, the short way round.
 inline Quat mix(Quat a, Quat b, float t) {
     float s = dot(a, b) < 0 ? -t : t, k = 1 - t;
     Quat q{a.x * k + b.x * s, a.y * k + b.y * s, a.z * k + b.z * s, a.w * k + b.w * s};

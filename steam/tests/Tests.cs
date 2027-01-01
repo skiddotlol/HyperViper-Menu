@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// A pretend headset and a pretend map. Run it with: python steam/tests/run.py
 using System;
 using System.IO;
 using System.Linq;
@@ -54,7 +52,6 @@ static class Tests
         for (int i = 0; i < 120; i++) m = b.Think(Ask(BotMode.Drive, far, 0, 1, 0, (float)Math.PI / 2), Dt).Value;
         Check(m.Body.At.X > 7 && Math.Abs(BotBrain.YawOf(m.Body.Turn) - Math.PI / 2) < .05, "drive goes where you look");
 
-        // While a hand carries it, that hand stays on its spot
         Vector3 old = default; float slid = 0; int held = 0; bool raised = false;
         for (int i = 0; i < 240; i++)
         {
@@ -84,7 +81,6 @@ static class Tests
         for (int i = 0; i < 300; i++) m = b.Think(Ask(BotMode.Drive, far), Dt).Value;
         Check(m.Body.At.Y > .4f, "it falls out of the map"); map.Empty = false;
 
-        // Gorilla Human: exactly the pose the headset sends, upside down and all
         b = New(); var under = You(new Vector3(3, .9f, 4)); under.Body.Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)Math.PI);
         for (int i = 0; i < 60; i++) { under.Body.At.X += .05f; m = b.Think(new Control { Mode = BotMode.Human, You = under }, Dt).Value; }
         Check(m.Body.At == under.Body.At && m.Body.Turn == under.Body.Turn && m.Head.Turn == under.Head.Turn && m.Left.At == under.Left.At && m.Right.Turn == under.Right.Turn && m.RealHands, "human changes the pose");
@@ -107,7 +103,6 @@ static class Tests
         Check((m.Body.At - from.Body.At - 2 * n).Length() < 1e-3f && Vector3.Dot(Vector3.Transform(Vector3.UnitZ, m.Body.Turn), n) < -.999f, "mirror faces you");
         Check(Math.Abs(m.Left.At.Y - from.Right.At.Y) < 1e-4f && Math.Abs(m.Right.At.Y - from.Left.At.Y) < 1e-4f, "mirror swaps hands");
 
-        // A bent and twisted body is copied, but the bot doesn't swing around you with every twist
         foreach (var mode in new[] { BotMode.Copy, BotMode.Mirror })
         {
             b = New(); var bent = You(new Vector3(1, 1, 1)); m = b.Think(new Control { Mode = mode, You = bent }, Dt).Value; var spot = m.Body.At;
@@ -179,7 +174,6 @@ static class Tests
             Send(Wire.Pack(key, Wire.Control, session, 6, body)); Check(link.Connected(now), "it doesn't come back");
             now += 11; link.Update(now, 1); Check(link.Latest == null, "it remembers a lost headset");
 
-            // Nonsense is refused, even with the right code
             void Bad(Action<byte[]> change, string what) { var d = (byte[])body.Clone(); change(d); Check(Wire.ReadControl(d) == null, what); }
             Bad(d => d[0] = 10, "mode"); Bad(d => BitConverter.GetBytes(float.NaN).CopyTo(d, 2), "nan"); Bad(d => BitConverter.GetBytes(1e30f).CopyTo(d, 10), "far");
             Bad(d => d[122] = 200, "room length"); Bad(d => d[123] = (byte)'<', "room letters"); Bad(d => BitConverter.GetBytes(50f).CopyTo(d, 66), "arm length"); Bad(d => BitConverter.GetBytes(9f).CopyTo(d, 22), "turn");
@@ -193,7 +187,6 @@ static class Tests
         Check(Runs(false, null, null) && Runs(true, true, "forest;DEFAULT;Infection;;") && Runs(true, false, "forest;MODDED_DEFAULT;Casual;;") && Runs(true, false, "forest;DEFAULT;MODDED_Casual;;"), "locked where it should run");
         Check(!Runs(null, null, null) && !Runs(true, null, null) && !Runs(true, false, null) && !Runs(true, false, "forest;DEFAULT;Casual;;") && !Runs(true, null, "forest;DEFAULT;Casual;;") && !Runs(true, false, "MODDED_x;DEFAULT;Casual;;") && !Runs(true, false, "MODDED_"), "runs in a public or unknown lobby");
     }
-    // The menu's own code from src/bot_link.cpp, talking to this DLL's
     static void WithTheMenu(string exe)
     {
         const int port = 47898;
@@ -201,7 +194,6 @@ static class Tests
         using (var link = new BotLink("WX67", port))
         {
             var clock = System.Diagnostics.Stopwatch.StartNew(); int count = 0, times = 0; double first = 0;
-            // The wrong code, the right one, and once more as if the headset's game started again
             foreach (string code in new[] { "WX68", "WX67", "WX67" })
                 using (var p = Start(code))
                 {

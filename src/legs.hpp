@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Gorilla Human: poses the bot so that its arms are your legs. Its body is upside down inside yours, which puts its
-// shoulders at your hips, and its head is turned up into its own body. No game calls, so tests can run it.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -8,31 +5,27 @@
 
 #include "math.hpp"
 
-struct BotPose { Pose body, head, left, right; };  // hands are turned the way the game's own hand bones are
+struct BotPose { Pose body, head, left, right; };
 
 class Legs {
 public:
-    static constexpr float kHeight = 1.36f;  // your neck above the ground, with straight legs
-    static constexpr float kHip = 0.425f;    // from your neck down to its neck
-    static constexpr float kReach = 0.787f;  // its arms from shoulder to wrist
-    static constexpr float kWrist = 0.185f;  // above the ground, on its fingers
+    static constexpr float kHeight = 1.36f;
+    static constexpr float kHip = 0.425f;
+    static constexpr float kReach = 0.787f;
+    static constexpr float kWrist = 0.185f;
     static constexpr float kApart = 0.15f, kShoulder = 0.026f;
-    static constexpr float kMostTwist = 0.8f, kMostLean = 75;  // radians, degrees
+    static constexpr float kMostTwist = 0.8f, kMostLean = 75;
 
     void reset() { started_ = false, low_ = 0; }
     Vec3 speed() const { return speed_; }
-    // Your neck above the ground. Longer steps need bent knees, and leaning puts your neck lower.
     float height(float speed) const { return kHeight - std::min(0.08f, speed * 0.03f) - low_; }
 
-    // `torso` is how your torso is turned compared to the rest of you. The legs don't copy it: your feet stay, and your
-    // hips go only part of the way, so your back curves like a person's.
-    // `floor(from, deepest)` gives the height of the ground below a point.
     template <class Floor> BotPose update(Pose const& neck, Quat torso, float dt, Floor&& floor) {
         Quat back = neck.rot * torso;
         float twist = twistOf(back);
         Quat lean = back * yaw(-twist);
         if (float a = angleBetween(lean, {}); a > kMostLean) lean = mix({}, lean, kMostLean / a);
-        Vec3 waist = neck.pos + rotate(lean, {0, -kHip, 0});  // your torso ends here
+        Vec3 waist = neck.pos + rotate(lean, {0, -kHip, 0});
         low_ = std::max(0.0f, kHip - (neck.pos.y - waist.y));
 
         Vec3 moved = waist - before_;
@@ -43,21 +36,18 @@ public:
         Vec3 along{speed_.x, 0, speed_.z};
         float fast = length(along);
 
-        // Your feet turn when your back can't twist any further, or when you walk
         float off = std::remainder(twist - front_, 2 * kPi);
         if (std::fabs(off) > kMostTwist || (fast > 0.5f && std::fabs(off) > 0.1f)) turning_ = true;
         if (turning_) front_ += off * std::min(1.0f, 7 * dt), turning_ = std::fabs(off) > 0.02f;
         off = std::remainder(twist - front_, 2 * kPi);
-        // The further you twist, the more your hips come along
         float hips = front_ + off * std::min(1.0f, 0.25f + 0.35f * std::fabs(off) / kMostTwist);
         Quat face = yaw(front_), pelvis = mix({}, lean, 0.8f) * yaw(hips);
-        low_ += 0.13f * std::fabs(right(pelvis).y);  // a raised hip would lift its foot, so your knees bend a little
+        low_ += 0.13f * std::fabs(right(pelvis).y);
         if (fresh) {
             for (int i : {0, 1}) feet_[idx(i)] = {place(waist, face, i, floor), face, {}, face, -1};
             started_ = true, next_ = 0;
         }
 
-        // A step is as long as the legs reach at this height
         float down = kReach;
         for (int i : {0, 1}) {
             float d = waist.y + kShoulder - place(waist, face, i, floor).y;
@@ -70,14 +60,14 @@ public:
             auto& f = feet_[idx(i)];
             Vec3 rest = place(waist, face, i, floor);
             bool air = rest.y < waist.y - (kHeight - kHip) - 0.25f;
-            if (air) {  // jumping or falling: the legs hang down
+            if (air) {
                 Vec3 hang = rest;
                 hang.y = waist.y + kShoulder - kReach + 0.03f;
                 float t = std::min(1.0f, 14 * dt);
                 f.at = f.at + moved + (hang - f.at - moved) * t, f.turn = mix(f.turn, face, t), f.swing = -1, f.hanging = true;
                 continue;
             }
-            if (f.hanging) f.hanging = false, f.at = rest, f.turn = face;  // landed
+            if (f.hanging) f.hanging = false, f.at = rest, f.turn = face;
             if (f.swing < 0) {
                 Vec3 off = rest - f.at;
                 off.y = 0;
@@ -88,12 +78,10 @@ public:
             if (f.swing < 0) continue;
             float part = dt / beat;
             if (auto const& other = feet_[idx(1 - i)]; other.swing < 0 && !other.hanging && fast > 0.2f) {
-                // It hurries when the leg you stand on is almost stretched, such as in your first step
                 float behind = dot(place(waist, face, 1 - i, floor) - other.at, along) / fast;
                 part = std::max(part, (1 - f.swing) * dt / std::max(dt, (room - behind) / fast));
             }
             f.swing = std::min(1.0f, f.swing + part);
-            // Where your hip will be halfway through the time this foot is on the ground
             Vec3 to = place(waist + along * (beat * (1 - f.swing) + beat / 2), face, i, floor);
             if (to.y < rest.y - 0.4f || to.y > rest.y + 0.5f) to.y = rest.y;
             float s = f.swing * f.swing * (3 - 2 * f.swing);
@@ -108,14 +96,12 @@ public:
             auto const& f = feet_[idx(i)];
             float up = f.swing >= 0 ? std::sin(f.swing * kPi) : 0;
             Pose foot{f.at + Vec3{0, up * std::min(0.13f, 0.05f + fast * 0.04f), 0}, f.turn * euler(45 + up * 20 + (f.hanging ? 20 : 0), 0, 0) * (i ? kRightFoot : kLeftFoot)};
-            // Never further than it can reach, so the foot lifts off instead of the leg coming loose
             Vec3 hip = waist + rotate(pelvis, {side(i) * 0.13f, kShoulder, 0}), leg = foot.pos - hip;
             if (float n = length(leg); n > kReach) foot.pos = hip + leg * (kReach / n);
             (i ? out.right : out.left) = foot;
         }
         return out;
     }
-    // What the bot should show a moment later: feet on the ground stay, the rest moves on
     BotPose ahead(BotPose p, float seconds) const {
         Vec3 by = speed_ * seconds;
         if (length(by) > 0.6f) by = by * (0.6f / length(by));
@@ -130,7 +116,7 @@ public:
 private:
     struct Foot { Vec3 at; Quat turn; Vec3 from; Quat fromTurn; float swing = -1; bool hanging = false; };
     static size_t idx(int i) { return static_cast<size_t>(i); }
-    static float side(int i) { return i ? -1.0f : 1.0f; }  // upside down, so its left hand is on your right
+    static float side(int i) { return i ? -1.0f : 1.0f; }
     template <class Floor> static Vec3 place(Vec3 waist, Quat face, int i, Floor&& floor) {
         Vec3 p = waist + rotate(face, {side(i) * kApart, 0, 0});
         std::optional<float> ground = floor(p, 1.8f);
@@ -141,6 +127,6 @@ private:
     Vec3 before_, speed_;
     bool started_ = false;
     int next_ = 0;
-    float front_ = 0, low_ = 0;  // where your feet point, and how much lower leaning puts you
+    float front_ = 0, low_ = 0;
     bool turning_ = false;
 };

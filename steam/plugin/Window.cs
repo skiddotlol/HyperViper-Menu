@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The window on the screen. F8 opens and closes it.
 using UnityEngine;
 
 namespace HyperViper
@@ -15,7 +13,6 @@ namespace HyperViper
 
         public Window(Plugin plugin) { this.plugin = plugin; }
 
-        // A rounded box that fades from top to bottom
         static Texture2D Box(Color top, Color bottom, int size = 48, float round = 14)
         {
             var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };

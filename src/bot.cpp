@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "bot.hpp"
 
 #include <chrono>
@@ -21,11 +20,10 @@ bool asked = false, inRoom = false;
 double time_ = 0, comeUntil = -1;
 
 Legs legs;
-std::optional<BotPose> human;  // while the bot is your legs
+std::optional<BotPose> human;
 Vec3 lastHead;
-float eyes = 0.1f;             // your head above your neck
+float eyes = 0.1f;
 
-// It is there, and in the same lobby as you
 bool ready() {
     auto s = link ? link->state(time_) : botlink::kNone;
     return inRoom ? s == botlink::kReady && link->report().room == game::roomName() : s == botlink::kNoRoom;
@@ -39,31 +37,30 @@ void letGo() {
 template <Mode M> void begin() { mode = M; }
 template <Mode M> void end() { if (mode == M) mode = Mode::Stop; }
 
-// The bot carries you, with your head this high above the ground. The stick walks and A jumps, for both of you.
 void carry(Frame& f, float height, float speed) {
     static bool jumping = false;
     if (!ready()) { jumping = false; return; }
     auto floor = game::raycast(f.head.pos, {0, -1, 0}, 60);
     float above = floor ? f.head.pos.y - floor->y - height : 1e9f;
     if (f.pressed(&In::a) && std::fabs(above) < 0.25f) { jumping = true; f.vel.y = 5.5f; }
-    else if (jumping && (f.vel.y > 0 || above > 0.05f)) {}  // in the air, so gravity does the rest
+    else if (jumping && (f.vel.y > 0 || above > 0.05f)) {}
     else if (above < 1.5f) { jumping = false; f.vel.y = std::fmin(6.0f, std::fmax(-8.0f, -above * 10)); }
     Vec2 s = f.in.leftStick;
     Vec3 way = flat(forward(f.head.rot)) * s.y + flat(right(f.head.rot)) * s.x;
     if (float n = length(way); n > 1) way = way * (1 / n);
     else if (n < 0.15f) way = {};
-    float t = std::fmin(1.0f, 6 * f.dt);  // you start and stop gently, so the bot can keep up
+    float t = std::fmin(1.0f, 6 * f.dt);
     f.vel.x += (way.x * speed - f.vel.x) * t, f.vel.z += (way.z * speed - f.vel.z) * t;
 }
 void ride(Frame& f) { carry(f, 1.04f, 4); }
 void walkAsHuman(Frame& f) { carry(f, legs.height(length(Vec3{f.vel.x, 0, f.vel.z})) + eyes, 3); }
 
-constexpr int kModes = 1000;  // its own group, so one move at a time
+constexpr int kModes = 1000;
 template <Mode M> Mod move(char const* name, Need need = Need::None, void (*tick)(Frame&) = nullptr) {
     return {name, Mod::Toggle, need, tick, begin<M>, end<M>, kModes, nullptr, {}, false};
 }
 Mod action(char const* name, void (*run)(Frame&)) { return {name, Mod::Action, Need::None, run, nullptr, nullptr, 0, nullptr, {}, false}; }
-}  // namespace
+}
 
 std::string const& code() { return pairing; }
 bool wantsCode() { return std::exchange(asked, false); }
@@ -92,7 +89,6 @@ void pause() {
     if (link) link->close();
 }
 
-// Straight after the game has placed your monkey, so the legs are exactly under it
 void posed(float dt) {
     auto you = mode == Mode::Human && ready() ? game::rig() : std::nullopt;
     if (!you) return letGo();
@@ -111,14 +107,14 @@ void tick(Frame& f) {
     auto lobby = game::lobbyInfo();
     inRoom = lobby.inRoom.value_or(false);
     botlink::Control c;
-    c.mode = mode == Mode::Human && !human ? Mode::Stop : mode;  // it waits until its place under you is known
+    c.mode = mode == Mode::Human && !human ? Mode::Stop : mode;
     c.stick = f.in.leftStick;
     if (f.in.a && !menuOpen) c.buttons |= botlink::kJump;
     if (f.time < comeUntil && inRoom) c.buttons |= botlink::kCome, c.room = game::roomName();
     c.body = {f.head.pos, yaw(yawOf(f.head.rot))}, c.left = f.left, c.right = f.right;
     if (auto rig = game::has(Need::Rig) ? game::rig() : std::nullopt) c.body = {rig->body.pos, rig->body.rot * game::torsoTurn()}, c.left = rig->left, c.right = rig->right;
     c.head = {f.head.pos, f.head.rot};
-    if (human) {  // sent a little ahead, because it takes a moment to get there
+    if (human) {
         auto p = legs.ahead(*human, std::fmin(0.15f, link->delay() + 0.015f));
         c.body = p.body, c.head = p.head, c.left = p.left, c.right = p.right;
     }
@@ -150,4 +146,4 @@ Category category() {
         action("Forget Bot Code", [](Frame&) { setCode(""); }),
     }};
 }
-}  // namespace bot
+}

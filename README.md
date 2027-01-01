@@ -1,7 +1,7 @@
 # HyperViper Menu
 
 A Gorilla Tag mod menu for rooted Quest headsets, with its own launcher app: 20 categories, 463 mods
-and settings, saved settings, an on-screen list of enabled mods, and 9 themes. The main theme,
+and settings, saved settings, an on-screen list of enabled mods, and 10 themes. The main theme,
 **HyperViper**, fades from purple to black and back. **ii Orange** and the others are in Menu Settings. The magnifying glass opens
 a search with a keyboard, and the menu floats in front of you.
 
@@ -23,7 +23,7 @@ An app for the headset that gets the newest menu, runs the commands and starts t
 - **Console**: what the commands printed. Copy this if something goes wrong.
 - **Settings**: when to update, whether to always restart the game, the update address, the root command.
 
-**[Download the launcher](https://github.com/Amogususer227/HyperViper-Menu/raw/updates/HyperViper-Launcher.apk)** on the headset,
+**[Download the launcher](https://github.com/skiddotlol/HyperViper-Menu/raw/updates/HyperViper-Launcher.apk)** on the headset,
 then install it from a root shell:
 
     cp /sdcard/Download/HyperViper-Launcher.apk /data/local/tmp/ && pm install -r /data/local/tmp/HyperViper-Launcher.apk
@@ -54,6 +54,8 @@ can't update launchers you already gave out.
 - Hold **Y** (left controller) to show the menu on your left hand.
 - **ImGui Menu**, in Menu Settings, turns the menu into a window that floats in front of you. Press **Y** to open and close
   it, point with your right hand, pull the trigger to click, scroll with the right stick and hold grip to move it.
+- **Watch Menu**, in Menu Settings, puts a watch on your left wrist. Tap it with your right hand and a see-through screen with
+  every mod opens in front of you, in the colors of your theme. Press its buttons with your finger. Tap the watch again to close it.
 - Touch buttons with the small ball in front of your right hand. The side bars change page.
 - Hold **A** while you press a mod to read what it does and how to use it, without switching it on. The side buttons go to
   the next one. With Right Hand Menu it is **X**, and in the ImGui Menu it works the same way.
@@ -68,7 +70,8 @@ can't update launchers you already gave out.
 - **Microphone** stays muted when you want it to.
 - **Return** goes back to the categories. **Disconnect** leaves the lobby.
 - **Other HyperViper users** in the same private or modded lobby see your visual mods, effects and open menu, with its page
-  and what you press, and you see theirs. The top of the menu counts them. What you type in the search and your bot code are never shared. The note this
+  and what you press, and you see theirs. The top of the menu counts them, also when they have an older or newer build: what yours
+  doesn't know yet is left out instead of hiding them. What you type in the search and your bot code are never shared. The note this
   uses is part of your player in that lobby, so other modders there could find it. It is never sent in a normal public
   lobby. **Hide From Menu Users** in Menu Settings switches off sharing yours.
 - The button a mod uses is in its name: A, B, X, LT/RT (triggers), LG/RG (grips), LS/RS (sticks).
@@ -79,7 +82,7 @@ off next time in case one of them crashed it.
 
 ## The Steam version
 
-**[Download the Steam launcher](https://github.com/Amogususer227/HyperViper-Menu/raw/updates/HyperViper-Steam-Launcher.exe)**.
+**[Download the Steam launcher](https://github.com/skiddotlol/HyperViper-Menu/raw/updates/HyperViper-Steam-Launcher.exe)**.
 It puts one of two mods in the Steam game and starts it. The game needs
 [BepInEx](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) first.
 

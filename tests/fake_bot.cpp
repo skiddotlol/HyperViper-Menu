@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "fake_bot.hpp"
 #ifdef _WIN32
 #include <winsock2.h>
@@ -40,7 +39,7 @@ std::vector<botlink::Message> FakeBot::take() {
     for (;;) {
         auto n = recv(socket_, reinterpret_cast<char*>(d), sizeof(d), 0);
 #ifdef _WIN32
-        if (n < 0 && WSAGetLastError() == WSAECONNRESET) continue;  // the menu wasn't listening a moment ago
+        if (n < 0 && WSAGetLastError() == WSAECONNRESET) continue;
 #endif
         if (n < 0) return all;
         if (auto m = botlink::unpack(key, d, static_cast<size_t>(n))) all.push_back(*m);

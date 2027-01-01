@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 package com.hyperviper.launcher;
 
 import java.io.ByteArrayOutputStream;
@@ -9,7 +8,6 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.*;
 import java.util.zip.*;
 
-/** Driven by test_server.py. Each command prints one line. */
 public class UpdaterTest {
     static PublicKey key(String file) throws Exception {
         return KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(Files.readAllBytes(Paths.get(file))));

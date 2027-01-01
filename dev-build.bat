@@ -1,10 +1,8 @@
 @echo off
-rem Builds the menu after you change it, and packs Downloads\HyperViper-Menu.zip for the headset. Double-click to run.
 setlocal
 title HyperViper Menu build
 cd /d "%~dp0"
 set "LIB=libhyperviper-menu.so"
-rem Always the same file, replaced on every build.
 set "ZIP=%USERPROFILE%\Downloads\HyperViper-Menu.zip"
 set "NDK=%ANDROID_NDK_HOME%"
 if not defined NDK set "NDK=%USERPROFILE%\android-ndk-r29"
@@ -17,7 +15,6 @@ if not exist "%NDK%/build/cmake/android.toolchain.cmake" (
 where cmake >nul 2>nul || (echo CMake isn't installed or isn't on PATH. & goto stopped)
 where ninja >nul 2>nul || (echo Ninja isn't installed or isn't on PATH. & goto stopped)
 
-rem Remove the old results first, so a failed build can't leave an old menu that looks new.
 if exist "build\%LIB%" del "build\%LIB%"
 if exist "%ZIP%" del "%ZIP%"
 if exist "%ZIP%" (echo Can't replace %ZIP%. Close any program that has it open. & goto stopped)

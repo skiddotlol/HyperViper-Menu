@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "sound.hpp"
 
 #include <array>
@@ -9,7 +8,6 @@ using game::Need, game::Object;
 
 namespace {
 
-// ---- The game's own sounds, by their number in its list of surfaces ----
 constexpr int kSounds = 340;
 constexpr float kVolumes[]{0.1f, 0.3f, 0.6f};
 int volume = 1, custom = 0;
@@ -57,11 +55,9 @@ void tapSound(Frame& f) {
     }
 }
 
-// ---- Microphone ----
 bool muted = false, stopped = false, showMic = false, hearSelf = false, echoing = false;
 Object icon;
 
-// Restarting also starts a stopped microphone, so never do it while muted
 void restartMic() { if (game::micRecording().value_or(false)) game::restartMic(); }
 
 std::optional<game::MicQuality> usual;
@@ -87,7 +83,7 @@ Mod micFlag(char const* name) {
     return {name, Mod::Toggle, Need::Mic, nullptr, [] { *Flag = true; }, [] { *Flag = false; }, 0, nullptr, {}, false};
 }
 
-}  // namespace
+}
 
 Category soundCategory() {
     return {"Sound", {
@@ -143,7 +139,6 @@ void micFrame(Frame& f) {
             for (auto& m : c.mods)
                 if (m.name == "Mute Microphone") { press(m, f); game::playClick(menuSettings.sound, 0.6f); }
 
-    // Only recording is stopped and started. The game's own mute is separate, and must keep working.
     if (auto recording = game::micRecording()) {
         if (muted && *recording) { game::setMicRecording(false); stopped = true; }
         if (!muted && stopped) { game::setMicRecording(true); stopped = false; }
@@ -151,7 +146,6 @@ void micFrame(Frame& f) {
         echoing = hearSelf;
     }
 
-    // Always shown while muted, so you can't forget
     if (!muted && !showMic) { icon.destroy(); return; }
     static bool shown = false;
     if (!icon.alive() || shown != muted) {

@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Entry point for a game patched with the scotland2 mod loader.
 #include <dlfcn.h>
 
 #include <cstddef>
@@ -11,11 +9,9 @@
 
 #define EXPORT extern "C" __attribute__((visibility("default")))
 
-// From scotland2 0.1.7 (shared/modloader.h).
 struct CModInfo { char const* id; char const* version; uint64_t version_long; };
 extern "C" void* modloader_libil2cpp_handle;
 
-// From Flamingo 1.2.1 (shared/capi.h).
 struct FlamingoInstallationResult { int result; void* value; };
 extern "C" FlamingoInstallationResult flamingo_install_hook_no_name(void* hook, uint32_t* target,
                                                                     void** orig);
@@ -30,7 +26,7 @@ void lateUpdateHook(void* self, void const* method) {
     modFrame();
 }
 
-}  // namespace
+}
 
 EXPORT void setup(CModInfo* info) noexcept {
     *info = {MOD_ID, MOD_VERSION, 1};

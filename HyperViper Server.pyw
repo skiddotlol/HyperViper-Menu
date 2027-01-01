@@ -1,5 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Double-click to let HyperViper Launcher get updates from this PC. Close the window to stop."""
 import os, queue, sys, threading, time, tkinter as tk
 from tkinter import messagebox, simpledialog
 from pathlib import Path

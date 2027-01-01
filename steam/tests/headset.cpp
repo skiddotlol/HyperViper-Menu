@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The headset menu's own connection code, run on a PC against the DLL's: headset <code> <port> <seconds>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>

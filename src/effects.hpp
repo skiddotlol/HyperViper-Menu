@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The Effects tab: decorations around a monkey. One of these is for yours, and one for each other menu user near you.
 #pragma once
 #include "props.hpp"
 

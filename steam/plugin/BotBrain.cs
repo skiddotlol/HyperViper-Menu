@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// What the bot does with its body. It knows nothing about the game, so tests can run it.
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -8,7 +6,7 @@ namespace HyperViper
 {
     public interface IWorld
     {
-        float? Floor(Vector3 from, float deepest);          // the height of the first thing below
+        float? Floor(Vector3 from, float deepest);
         bool Wall(Vector3 from, Vector3 direction, float distance);
     }
 
@@ -19,7 +17,7 @@ namespace HyperViper
         Vector3 at, speed; float yaw, step, dance; bool started, jumped;
         BotMode mode = BotMode.Stop;
         readonly List<Monkey> run = new List<Monkey>(); float runTime, gap;
-        const float Tick = 1f / 30; const int Longest = 30 * 180;  // three minutes
+        const float Tick = 1f / 30; const int Longest = 30 * 180;
         public bool HasRun => run.Count > 30;
         public BotBrain(IWorld world) { this.world = world; }
 
@@ -29,11 +27,9 @@ namespace HyperViper
         static Vector3 Flat(Vector3 v) => new Vector3(v.X, 0, v.Z);
         static float Sin(float a) => (float)Math.Sin(a);
 
-        // Where its body starts from, when nothing moved it yet
         public void Begin(Pose body) { if (started) return; started = true; at = body.At; yaw = YawOf(body.Turn); speed = Vector3.Zero; }
         public void End() { started = false; mode = BotMode.Stop; speed = Vector3.Zero; }
 
-        // Null means: leave the monkey alone
         public Monkey? Think(Control c, float dt)
         {
             if (c == null || !started) return null;
@@ -48,7 +44,6 @@ namespace HyperViper
             var push = Vector3.Transform(new Vector3(c.Stick.X, 0, c.Stick.Y), Yaw(look));
             switch (mode)
             {
-                // The headset works out the whole pose, so both of you use the same one: see src/legs.hpp
                 case BotMode.Human: return Place(you);
                 case BotMode.Ride: return Carry(you, 0.42f, dt);
                 case BotMode.Drive:
@@ -58,7 +53,7 @@ namespace HyperViper
                 case BotMode.Follow:
                 {
                     var to = Flat(you.Body.At - at); float far = to.Length();
-                    if (far > 25 || Math.Abs(you.Body.At.Y - at.Y) > 12)  // too far to walk
+                    if (far > 25 || Math.Abs(you.Body.At.Y - at.Y) > 12)
                     {
                         at = you.Body.At - Vector3.Transform(Vector3.UnitZ, Yaw(look)) * 1.5f; speed = Vector3.Zero;
                     }
@@ -76,7 +71,7 @@ namespace HyperViper
                     return Standing(dt);
                 case BotMode.Race:
                     if (!HasRun) { Walk(Vector3.Zero, false, false, dt); return Standing(dt); }
-                    runTime = Math.Min(runTime + dt, (run.Count - 1) * Tick);  // it waits for you at the end
+                    runTime = Math.Min(runTime + dt, (run.Count - 1) * Tick);
                     int i = Math.Min(run.Count - 2, (int)(runTime / Tick));
                     return Place(Between(run[i], run[i + 1], runTime / Tick - i));
                 default: speed = new Vector3(0, speed.Y, 0); Settle(dt); return Standing(dt);
@@ -86,7 +81,6 @@ namespace HyperViper
         Monkey Place(Monkey m) { at = m.Body.At; yaw = YawOf(m.Body.Turn); speed = Vector3.Zero; return m; }
         static Pose Between(Pose a, Pose b, float t) => new Pose(Vector3.Lerp(a.At, b.At, t), Quaternion.Slerp(a.Turn, b.Turn, t));
         static Monkey Between(Monkey a, Monkey b, float t) => new Monkey { Body = Between(a.Body, b.Body, t), Head = Between(a.Head, b.Head, t), Left = Between(a.Left, b.Left, t), Right = Between(a.Right, b.Right, t), RealHands = true };
-        // The way you stand. Bending and twisting your body doesn't change it, only really turning around does.
         float? front; bool turning;
         float Front(Monkey you, float dt)
         {
@@ -100,13 +94,11 @@ namespace HyperViper
         {
             m.Body.At += by; m.Head.At += by; m.Left.At += by; m.Right.At += by; return Place(m);
         }
-        // You in a mirror 1 metre ahead. Left becomes right.
         Monkey Reflect(Monkey you, float way)
         {
             var n = Vector3.Transform(Vector3.UnitZ, Yaw(way)); var on = you.Body.At + n;
             Pose Flip(Pose p)
             {
-                // Forward and up are mirrored, left and right then follow, so it stays a normal monkey
                 var f = Vector3.Reflect(Vector3.Transform(Vector3.UnitZ, p.Turn), n); var u = Vector3.Reflect(Vector3.Transform(Vector3.UnitY, p.Turn), n);
                 return new Pose(p.At - 2 * Vector3.Dot(p.At - on, n) * n, Facing(f, u));
             }
@@ -118,7 +110,6 @@ namespace HyperViper
             return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1)));
         }
 
-        // ---- Walking ----
         void TurnTo(float to, float dt) { yaw = Near(yaw + Near(to - yaw) * Math.Min(1, 8 * dt)); }
         void Settle(float dt) => Walk(Vector3.Zero, false, false, dt);
         void Walk(Vector3 want, bool jump, bool climbs, float dt)
@@ -138,10 +129,10 @@ namespace HyperViper
             if (standing && speed.Y <= 0.1f)
             {
                 float rise = floor.Value + Stand - next.Y;
-                next.Y += rise * Math.Min(1, 15 * dt); up = 0;  // small steps are taken smoothly
+                next.Y += rise * Math.Min(1, 15 * dt); up = 0;
                 if (jump) { up = 5; next.Y = Math.Max(next.Y, floor.Value + Stand) + 0.03f; }
             }
-            else if (!floor.HasValue) { up = 0; next.Y = at.Y; }  // no ground anywhere: don't fall out of the map
+            else if (!floor.HasValue) { up = 0; next.Y = at.Y; }
             at = next; speed = new Vector3(side.X, up, side.Z);
         }
         Monkey Standing(float dt)
@@ -150,7 +141,6 @@ namespace HyperViper
             return Steps(body, Flat(speed), 0.24f, 0.10f, dt);
         }
         Vector3 before; bool carried;
-        // You sit on its back
         Monkey Carry(Monkey you, float under, float dt)
         {
             var to = you.Body.At - Vector3.UnitY * under;
@@ -160,11 +150,10 @@ namespace HyperViper
             at = to; yaw = Near(yaw + Near(YawOf(you.Body.Turn) - yaw) * Math.Min(1, 10 * dt));
             return Steps(new Pose(at, Yaw(yaw)), Flat(speed), 0.17f, 0, dt);
         }
-        // Each hand stays on its spot while the body passes over it, then swings ahead
         Monkey Steps(Pose body, Vector3 v, float apart, float ahead, float dt)
         {
             float fast = v.Length(), round = 0.75f - 0.3f * Math.Min(1, fast / Fastest);
-            round = Math.Min(round, 1.4f / Math.Max(fast, 0.01f));  // arms are only so long, so faster means more steps
+            round = Math.Min(round, 1.4f / Math.Max(fast, 0.01f));
             float stride = fast * round / 2, lift = 0.16f * Math.Min(1, fast / 1.5f);
             step = (step + dt / round) % 1;
             if (fast < 0.15f) stride = lift = 0;
@@ -184,24 +173,22 @@ namespace HyperViper
             return new Monkey { Body = new Pose(body.At + bob, body.Turn), Head = new Pose(body.At + bob, body.Turn), Left = Hand(-1), Right = Hand(1) };
         }
 
-        // ---- Dancing ----
         Monkey Dancing(float dt)
         {
             dance += dt;
-            float beat = dance * 2 * (float)Math.PI, part = dance % 16;   // 60 beats a minute each way
+            float beat = dance * 2 * (float)Math.PI, part = dance % 16;
             var m = Standing(0); float sway = 0.25f * Sin(beat);
             var body = new Pose(at + Vector3.UnitY * (0.06f * Math.Abs(Sin(beat))), Yaw(yaw + (part >= 12 ? beat / 2 : sway)));
             Pose Arm(int side, Vector3 to) { to.X *= side; return new Pose(body.At + Vector3.Transform(to, body.Turn), body.Turn); }
             m.Body = body; m.Head = new Pose(body.At, body.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.25f * Sin(beat)));
-            if (part < 4)        // hands up, waving
+            if (part < 4)
             { m.Left = Arm(-1, new Vector3(0.35f + 0.12f * Sin(beat), 0.35f, 0.15f)); m.Right = Arm(1, new Vector3(0.35f - 0.12f * Sin(beat), 0.35f, 0.15f)); }
-            else if (part < 8)   // pumping in turns
+            else if (part < 8)
             { m.Left = Arm(-1, new Vector3(0.3f, 0.1f + 0.3f * Sin(beat), 0.3f)); m.Right = Arm(1, new Vector3(0.3f, 0.1f - 0.3f * Sin(beat), 0.3f)); }
-            else if (part < 12)  // rolling
+            else if (part < 12)
             { float c = 0.16f * (float)Math.Cos(beat * 2), s = 0.16f * Sin(beat * 2); m.Left = Arm(-1, new Vector3(0.12f, -0.1f + s, 0.35f + c)); m.Right = Arm(1, new Vector3(0.12f, -0.1f - s, 0.35f - c)); }
-            else                 // spinning with arms wide
+            else
             { m.Left = Arm(-1, new Vector3(0.6f, 0, 0)); m.Right = Arm(1, new Vector3(0.6f, 0, 0)); }
-            // From one move into the next without a jerk
             Vector3 Toward(Vector3 from, Vector3 to) { var by = to - from; float most = 4 * dt; return dance <= dt || by.Length() <= most ? to : from + by / by.Length() * most; }
             danceLeft = Toward(danceLeft, m.Left.At - at); danceRight = Toward(danceRight, m.Right.At - at);
             m.Left.At = at + danceLeft; m.Right.At = at + danceRight;

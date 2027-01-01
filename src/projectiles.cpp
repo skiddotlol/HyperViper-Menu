@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "projectiles.hpp"
 
 #include <algorithm>
@@ -18,7 +17,6 @@ std::string projectileName(std::string name) {
         auto is = [&name](size_t at, auto test) { return at < name.size() && test(static_cast<unsigned char>(name[at])); };
         auto upper = [](unsigned char c) { return std::isupper(c) != 0; };
         auto lower = [](unsigned char c) { return std::islower(c) != 0 || std::isdigit(c) != 0; };
-        // Words that are written together: "WaterBalloon", "LMSnowball"
         bool starts = i && is(i, upper) && (is(i - 1, lower) || (is(i - 1, upper) && is(i + 1, [](unsigned char c) { return std::islower(c) != 0; })));
         char c = name[i] == '_' || name[i] == '-' ? ' ' : name[i];
         if ((starts || c == ' ') && !out.empty() && out.back() != ' ') out += ' ';
@@ -31,17 +29,15 @@ std::string projectileName(std::string name) {
 
 namespace {
 
-// Eight a second, on your screen and on theirs. Each is a message to the whole lobby. The game shows at most five from
-// one player in half a second, and after more than that none for a while.
 constexpr double kPause = 1 / 8.0;
-constexpr float kSpeed = 50;        // the most that the game shows the others
+constexpr float kSpeed = 50;
 constexpr float kDrop = 6;
-constexpr double kChange = 1;       // how often Random Projectile takes another
-constexpr float kOut = 0.25f;       // so it doesn't start inside your hand or a wall
+constexpr double kChange = 1;
+constexpr float kOut = 0.25f;
 
 std::vector<game::Projectile> all;
 double lookedAt = -100;
-std::string picked;  // its id. It stays picked while the game hasn't loaded it yet.
+std::string picked;
 bool anyone = false;
 
 void look(double now) {
@@ -51,7 +47,6 @@ void look(double now) {
     all = game::projectiles();
     for (auto& p : all) p.name = projectileName(p.name);
     std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.name != b.name ? a.name < b.name : a.id < b.id; });
-    // Two with the same name get a number
     for (size_t i = 0, same = 1; i + 1 < all.size(); i++) {
         auto first = all[i + 1 - same].name;
         if (all[i + 1].name == first) all[i + 1].name += " " + std::to_string(++same);
@@ -98,14 +93,11 @@ void fire(Frame& f, Kind kind, props::Every& ready, Pose const& hand, Vec3 vel) 
     Vec3 way = pointing(hand), at = hand.pos + way * kOut, speed = vel + way * kSpeed;
     if (kind == Drop) at = hand.pos - Vec3{0, kOut, 0}, speed = vel - Vec3{0, kDrop, 0};
     if (kind == AtGun) {
-        // Shot at the place from close by, so they don't pile up in the air. The game only shows the others what
-        // starts near you, so they see it fly there from your hand.
         Vec3 normal{0, 1, 0};
         auto hit = game::raycast(hand.pos, way, 200, &normal);
         if (!hit) return;
         game::launchProjectile(id, *hit + normal * kOut, normal * -kDrop);
     } else game::launchProjectile(id, at, speed);
-    // No more than this for all three mods together
     if (f.time >= thrownAt && f.time - thrownAt < kPause * 0.9) return;
     if (game::throwForEveryone(at, speed)) thrownAt = f.time;
 }
@@ -114,7 +106,7 @@ Object aimDot;
 Mod mod(char const* name, void (*tick)(Frame&), void (*off)() = nullptr) { return {name, Mod::Toggle, Need::Projectiles, tick, nullptr, off, 0, nullptr, {}, false}; }
 Mod button(char const* name, void (*run)(Frame&)) { return {name, Mod::Action, Need::Projectiles, run, nullptr, nullptr, 0, nullptr, {}, false}; }
 
-}  // namespace
+}
 
 std::string const& pickedProjectile() { return picked; }
 void pickProjectile(std::string const& id) { picked = id; }

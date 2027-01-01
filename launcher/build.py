@@ -1,9 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Builds HyperViper-Launcher.apk with the current menu inside. Usage: python launcher/build.py [output.apk]
-
-Needs the Android SDK (ANDROID_HOME), a JDK, the NDK, and extern/frida/frida-inject. The APK trusts updates
-only from the PC it was built on: both keys are in the .hyperviper folder in your user folder. Keep them private.
-"""
 import os, secrets, shutil, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
 
@@ -43,7 +37,7 @@ if menu.state != "ready":
     sys.exit("The menu doesn't compile, so there is nothing to put in the launcher.")
 
 keystore, password = hv.KEYS / "launcher.keystore", hv.KEYS / "launcher-password.txt"
-if not keystore.exists():  # the headset only accepts app updates signed with the same keystore
+if not keystore.exists():
     password.write_text(secrets.token_urlsafe(24))
     run("keytool", "-genkeypair", "-keystore", keystore, "-storepass:file", password, "-alias", "launcher", "-keyalg", "RSA",
         "-keysize", "3072", "-validity", "20000", "-dname", "CN=HyperViper Launcher")

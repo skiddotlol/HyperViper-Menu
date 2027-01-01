@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Installs the mod on a connected Quest, starts Gorilla Tag and shows the mod's log.
-# Run from a PC with adb: bash run-android.sh
-# The game must already be patched with the scotland2 mod loader.
 set -euo pipefail
 cd "$(dirname "$0")"
-export MSYS_NO_PATHCONV=1  # stops Git Bash on Windows rewriting /sdcard paths
+export MSYS_NO_PATHCONV=1
 
 package="${1:-com.AnotherAxiom.GorillaTag}"
 loader="/sdcard/ModData/$package/Modloader"

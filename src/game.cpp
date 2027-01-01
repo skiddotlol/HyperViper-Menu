@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 #include "game.hpp"
 
 #include <algorithm>
@@ -19,13 +18,12 @@ namespace {
 
 constexpr auto kCore = "UnityEngine.CoreModule";
 constexpr auto kGame = "Assembly-CSharp";
-constexpr int kAlignCenter = 514, kAlignTopLeft = 257;  // TextAlignmentOptions
+constexpr int kAlignCenter = 514, kAlignTopLeft = 257;
 
 using M = MethodInfo const*;
 using F = FieldInfo*;
 using C = Il2CppClass*;
 
-// Required: the mod won't start without these.
 M goCreatePrimitive, goGetTransform, goGetComponent, goSetLayer, objDestroy, trGetPos, trGetRot,
     trSetPos, trSetRot, trSetScale, rendererGetMaterial, materialSetColor, netInRoom, netIsPrivate,
     netGameMode, netRoomName, playerUpdate, componentGetTransform;
@@ -33,7 +31,6 @@ F cachedPtr, netInstance, taggerInstance, leftHandField, rightHandField, pollerI
     rightGrabField, xField, yField, aField, bField, headField;
 C goClass, rendererClass, colliderClass;
 
-// Optional: only the mods that use them are lost.
 M shaderFind, materialSetShader, goCtor, goAddComponent, goSetActive, layerFromName, dontDestroy;
 M tmpSetText, tmpSetAlignment, tmpSetColor, tmpSetAutoSize, tmpSetMinSize, tmpSetFontSize, rectSetSize;
 M playerInstance, playerController, playerTeleport, playerBody, bodyGetVel, bodySetVel, playerTurn, playerTouching, playerScale,
@@ -48,20 +45,18 @@ F realTimeField, frozenField, layersField, leftTriggerField, rightTriggerField, 
 M rigPost;
 F localRig, rigTeleportField, mapTarget, mapTwist, mapShift, rigCreator;
 M playerActor;
-std::array<F, 3> rigParts;  // head, left, right
+std::array<F, 3> rigParts;
 C rigClass;
 M handSound, netRecorder, micGetOn, micSetOn, micRestart, micSetEcho, micGetRate, micSetRate, micGetBits, micSetBits;
 M bendUpdate, bendTrack, trSetLocalRot;
 F bendPlayer, bendCan, bendUsing, bendBody, bendStart, bendLeft, bendRight, bendShoulders;
 enum { kNotYet, kHooked, kFailed } rigHook = kNotYet;
 C tmpClass, rigidbodyClass, audioSourceClass;
-// For the ImGui Menu
 M materialCtor, materialTexture, materialQueue, rendererSetMaterial, rendererOrder, colorSpace;
 M meshCtor, meshAt, meshUv, meshColor, meshColor32, meshTriangles, meshSetTriangles, meshDynamic, filterMesh;
 M textureCtor, texturePixels, texturePixelsLevel, textureColors, textureRaw, textureApply, textureApply2;
 C materialClass, meshRendererClass, filterClass, meshClass, textureClass, vec3Class, vec2Class, colorClass, color32Class, intClass, byteClass;
 bool panelReady = false;
-// For the Visual tab
 M trSetParent, trSetLocalPos, trGetLossyScale, trFind, trGetParent, trChildCount, trGetChild, goFind, goGetActive,
     objName, componentGetObject, behaviourSetEnabled, rendererSetEnabled, rendererGetShared, rigActiveBody, sourceSetVolume;
 M findAll3, findAll2, findAll1;
@@ -69,8 +64,6 @@ std::array<F, 7> boneFields;
 F rigColor, cosmeticsField, rigCamera, rigBodyRenderer, voiceField, ambienceSources;
 C bendClass, voiceClass, ambienceClass;
 bool monkeyHidden = false;
-// For other menu users
-// Projectiles
 C shotClass, catchClass, throwClass, growingClass;
 F poolsInstance, shotKnock, dockField, rightThrows, throwPrefab, throwIndex;
 M isHost, sendTag, tagGame, netMe, tagHas, tagInfect, tagIt;
@@ -81,15 +74,14 @@ F itemsField;
 M goGetTag, poolThere, poolTake, poolPut, shotLaunch;
 M rigPerson, netRef, photonActor;
 C punPlayer;
-M photonMe, photonRoom, roomPlayer, playerNotes, playerSetNotes, tableCtor, tableGet, tableSet;
+M photonMe, photonOthers, photonRoom, roomPlayer, playerNotes, playerSetNotes, tableCtor, tableGet, tableSet;
 C tableClass, playerClass;
 F playerNotesField;
-M setMyNotes;  // PhotonNetwork's own way, for you only
+M setMyNotes;
 constexpr auto kNote = "HyperViper";
 M getCosmetics, photonName, photonPing, physicsGravity, timeGetScale;
 C windClass;
 
-// Unity objects can be destroyed while their C# half still exists.
 bool isAlive(Il2CppObject* o) {
     if (!o) return false;
     void* native = nullptr;
@@ -97,7 +89,6 @@ bool isAlive(Il2CppObject* o) {
     return native != nullptr;
 }
 
-// Value types are passed by address, and objects directly.
 template <class T>
 void* arg(T& v) { return &v; }
 inline void* arg(Il2CppObject*& v) { return v; }
@@ -150,7 +141,6 @@ void destroyObject(Il2CppObject* o) {
 }
 
 int platformLayer() {
-    // The layer the PC menu uses. The player collides with it.
     int layer = get<int>(layerFromName, nullptr, il2cpp::newString("BuilderProp")).value_or(0);
     return layer < 0 ? 0 : layer;
 }
@@ -163,8 +153,6 @@ Il2CppObject* findShader(std::initializer_list<char const*> names) {
 template <class T>
 void fill(Il2CppObject* array, std::vector<T> const& from) { std::memcpy(il2cpp::arrayData(array), from.data(), from.size() * sizeof(T)); }
 
-// Everything the ImGui Menu is drawn with. Without it, only that setting is lost.
-// Where a player's notes are, by the class of the player
 void findNotes(C player) {
     using il2cpp::findAnyMethod;
     playerNotes = findAnyMethod(player, "get_CustomProperties", 0);
@@ -225,7 +213,7 @@ bool findPanel() {
     return ok;
 }
 
-}  // namespace
+}
 
 bool init() {
     using il2cpp::findClass, il2cpp::findField, il2cpp::findMethod;
@@ -396,7 +384,7 @@ bool init() {
     qualitySet = {findMethod(quality, "set_lodBias", {FLT}),
                   findMethod(quality, "set_globalTextureMipmapLimit", {INT}),
                   findMethod(quality, "set_antiAliasing", {INT})};
-#ifndef HV_STEAM  // a PC headset's refresh rate isn't up to the game
+#ifndef HV_STEAM
     auto* ovr = findClass("Oculus.VR", "", "OVRPlugin");
     rateGet = findMethod(ovr, "get_systemDisplayFrequency");
     rateSet = findMethod(ovr, "set_systemDisplayFrequency", {FLT});
@@ -431,7 +419,6 @@ bool init() {
     boneFields = {findField(bender, "bodyBone"), findField(bender, "leftUpperArm"), findField(bender, "leftLowerArm"), findField(bender, "leftHand"),
                   findField(bender, "rightUpperArm"), findField(bender, "rightLowerArm"), findField(bender, "rightHand")};
     rigColor = findField(rigClass, "playerColor");
-    // Newer versions of the game make this list with a method
     if (getCosmetics = findMethod(rigClass, "get_cosmetics"); !getCosmetics) cosmeticsField = findField(rigClass, "cosmetics");
     auto* photon = findClass("PhotonUnityNetworking", "Photon.Pun", "PhotonNetwork");
     photonName = findMethod(photon, "get_NickName");
@@ -477,7 +464,6 @@ bool init() {
     shotKnock = findField(shotClass, "aoeKnockbackConfig");
     goGetTag = findMethod(goClass, "get_tag");
     shotLaunch = findMethod(shotClass, "Launch", {V3, V3, "NetPlayer", BOOL, BOOL, INT, FLT, BOOL, COL});
-    // Sharing with other menu users. Each step has a second way, because versions of the game differ.
     using il2cpp::findClassAnywhere, il2cpp::findAnyMethod;
     if (!photon) photon = findClassAnywhere("PhotonUnityNetworking", "Photon.Pun", "PhotonNetwork");
     auto* someone = findClassAnywhere("PhotonRealtime", "Photon.Realtime", "Player");
@@ -487,6 +473,7 @@ bool init() {
     photonActor = findMethod(someone, "get_ActorNumber");
     findTable(findClassAnywhere("Photon3Unity3D", "ExitGames.Client.Photon", "Hashtable"));
     photonMe = findMethod(photon, "get_LocalPlayer");
+    photonOthers = findMethod(photon, "get_PlayerListOthers");
     photonRoom = findMethod(photon, "get_CurrentRoom");
     roomPlayer = findMethod(findClassAnywhere("PhotonRealtime", "Photon.Realtime", "Room"), "GetPlayer", {INT, BOOL});
     playerClass = someone;
@@ -642,8 +629,6 @@ void setPosition(Vec3 v) {
     if (!p) return;
     auto* transform = call(componentGetTransform, p);
     auto now = poseOf(transform);
-    // The game's own teleport also resets where it thinks the hands were. Without that, a long
-    // jump would drag them through every wall on the way.
     if (now && playerTeleport && length(v - now->pos) > 2) call(playerTeleport, p, v, now->rot, false, false);
     else call(trSetPos, transform, v);
 }
@@ -662,7 +647,6 @@ void slipThisFrame() {
     if (auto* p = player()) call(playerSlip, p);
 }
 void setCollisions(bool on) {
-    // Two halves: the body is moved by Unity's physics, and the hands and head by the game's own checks
     static bool changed = false;
     static int layers = 0;
     auto* p = player();
@@ -677,7 +661,6 @@ void setCollisions(bool on) {
 void setFrozen(bool on) {
     if (auto* p = player()) il2cpp::writeField(p, frozenField, &on);
 }
-// The round that is going on, if it is tag or infection. Not in ranked, where the game keeps score.
 static Il2CppObject* tagRound() {
     auto* g = has(Need::Tagging) ? call(tagGame, nullptr) : nullptr;
     if (!isAlive(g)) return nullptr;
@@ -707,12 +690,11 @@ static bool setTagged(Il2CppObject* g, Il2CppObject* person, bool on) {
     if (get<bool>(tagHas, g, person).value_or(on) == on) return false;
     bool withStop = true;
     if (field<bool>(g, tagField)) {
-        // With nobody it, the game picks someone itself
         if (!on) return il2cpp::writeField(g, tagItField, nullptr), true;
         void* args[]{person, &withStop};
         return invoke(tagIt, g, args, true).ok;
     }
-    if (field<bool>(g, tagWaiting)) return false;  // between two rounds
+    if (field<bool>(g, tagWaiting)) return false;
     if (on) {
         void* args[]{person, &withStop};
         return invoke(tagInfect, g, args, true).ok;
@@ -727,7 +709,6 @@ bool tagMe(bool on) {
     auto now = tagState();
     return (now == TagState::Free || now == TagState::Tagged) && setTagged(tagRound(), netPlayer(), on);
 }
-// Changes one of the round's rules, and puts the game's own back
 template <class T> struct Rule {
     il2cpp::Ref changed;
     T normal{};
@@ -775,8 +756,8 @@ void setController(bool left, Vec3 v) {
 
 std::optional<Vec3> raycast(Vec3 from, Vec3 direction, float distance, Vec3* normal) {
     int layers = field<int>(player(), layersField, -1);
-    if (layers == 0) return std::nullopt;  // Noclip is on
-    alignas(8) float hit[64]{};  // RaycastHit is smaller than this and starts with the point, then the normal
+    if (layers == 0) return std::nullopt;
+    alignas(8) float hit[64]{};
     void* args[]{&from, &direction, hit, &distance, &layers};
     if (!il2cpp::unbox<bool>(invoke(physicsRaycast, nullptr, args)).value_or(false)) return std::nullopt;
     if (normal) *normal = {hit[3], hit[4], hit[5]};
@@ -787,7 +768,6 @@ void vibrate(bool leftHand, float strength, float seconds) {
     if (auto* t = singleton(taggerInstance)) call(tagVibrate, t, leftHand, strength, seconds);
 }
 
-// ---- Your monkey ----
 namespace {
 struct RigParts { Il2CppObject *body, *head, *left, *right; };
 std::optional<RigParts> rigTransforms(Il2CppObject* r) {
@@ -799,16 +779,14 @@ std::optional<RigParts> rigTransforms(Il2CppObject* r) {
 }
 std::optional<RigParts> rigTransforms() { return rigTransforms(singleton(localRig)); }
 void place(RigParts const& p, RigPose const& r) {
-    // The body first, because the others are attached to it
     for (auto [t, pose] : {std::pair{p.body, r.body}, {p.head, r.head}, {p.left, r.left}, {p.right, r.right}}) {
         call(trSetPos, t, pose.pos);
         call(trSetRot, t, pose.rot);
     }
 }
-// The bot's monkey, for showPlayer
 struct { int actor = -1; std::optional<RigPose> pose; Il2CppObject* rig = nullptr; int seen = 0, frame = 0; } shown;
 Il2CppObject* personOf(Il2CppObject* rig) { return rigCreator ? field<Il2CppObject*>(rig, rigCreator) : call(rigPerson, rig); }
-Il2CppObject* photonOf(Il2CppObject* rig) {  // the same player, as the network system knows them
+Il2CppObject* photonOf(Il2CppObject* rig) {
     auto* person = netRef ? personOf(rig) : nullptr;
     return person && il2cpp::classOf(person) == punPlayer ? call(netRef, person) : nullptr;
 }
@@ -830,12 +808,11 @@ void showBody(Il2CppObject* monkey, bool on) {
 void (*beforeRig)();
 void (*afterRig)();
 bool (*bendRig)();
-// Everyone else's monkeys, as they have their turn each frame
 struct Seen {
     Il2CppObject* rig;
     int frame, who = -1;
     bool hidden = false;
-    il2cpp::Ref bender = {}, voice = {};  // scripts on it
+    il2cpp::Ref bender = {}, voice = {};
 };
 std::vector<Seen> seen;
 bool around(Seen const& s) { return shown.frame - s.frame <= 2 && isAlive(s.rig); }
@@ -852,10 +829,10 @@ void see(Il2CppObject* rig) {
     auto at = std::find_if(seen.begin(), seen.end(), [rig](auto& s) { return s.rig == rig; });
     if (at == seen.end()) at = seen.insert(seen.end(), Seen{rig, shown.frame});
     at->frame = shown.frame;
-    if (at->hidden) showBody(rig, false);  // the game shows it again every frame
+    if (at->hidden) showBody(rig, false);
 }
 bool isMine(Il2CppObject* rig) { return rig && rig == il2cpp::readStaticObject(localRig); }
-}  // namespace
+}
 void beforePostTick(Il2CppObject* self) {
     if (rigHook == kHooked && isMine(self)) beforeRig();
 }
@@ -865,13 +842,13 @@ void afterPostTick(Il2CppObject* self) {
     if (mine) {
         afterRig();
         shown.frame++;
-        placeShown();  // it may have had its turn before you
+        placeShown();
     } else if (shown.pose && shown.actor > 0 && actorOf(self) == shown.actor) {
         shown.rig = self, shown.seen = shown.frame;
         placeShown();
     }
     if (!mine) see(self);
-    if (mine && monkeyHidden) showBody(self, false);  // the game shows it again every frame
+    if (mine && monkeyHidden) showBody(self, false);
 }
 
 namespace {
@@ -880,9 +857,7 @@ bool canBend() {
 }
 void (*afterBend)();
 bool heldBack = false;
-}  // namespace
-// The game reads body tracking and bends everyone's torso and arms in one go. To get in between, it is told
-// that body tracking can't be used, after it has been read here.
+}
 void beforeBending() {
     if (rigHook != kHooked || !canBend()) return;
     auto* p = singleton(bendPlayer);
@@ -912,7 +887,7 @@ void bendHook(Il2CppObject* self, MethodInfo const* m) {
     originalBend(self, m);
     afterBending();
 }
-}  // namespace
+}
 #endif
 
 std::optional<RigPose> rig() {
@@ -943,10 +918,9 @@ Torso torso() {
 Quat torsoTurn() {
     auto t = torso();
     if (t.kind != Torso::Held || !bendStart) return {};
-    // The game stores the torso's turn compared to the skeleton, which lies on its back inside your monkey
     Quat skeleton = euler(-90, 0, 0), straight = field<Quat>(singleton(bendPlayer), bendStart), turn = skeleton * t.body * inverse(skeleton * straight);
     float n = dot(turn, turn);
-    return std::fabs(n - 1) < 0.1f ? mix(turn, turn, 0) : Quat{};  // mix evens out rounding
+    return std::fabs(n - 1) < 0.1f ? mix(turn, turn, 0) : Quat{};
 }
 void trackTorso() {
     if (auto* p = singleton(bendPlayer)) call(bendTrack, p);
@@ -954,7 +928,7 @@ void trackTorso() {
 void setTorso(Torso const& t) {
     auto* p = singleton(bendPlayer);
     if (!p || t.kind == Torso::Live) return;
-    bool use = t.kind == Torso::Held && field<bool>(p, bendUsing);  // never on when the game has it off
+    bool use = t.kind == Torso::Held && field<bool>(p, bendUsing);
     il2cpp::writeField(p, bendUsing, &use);
     if (!use) return;
     Torso copy = t;
@@ -993,7 +967,6 @@ bool whenPosed(void (*posed)()) {
 
 void setTimeScale(float s) {
     call(timeSetScale, nullptr, s);
-    // Otherwise your hands keep moving you in real time while everything else speeds up or slows down
     bool scaled = s != 1;
     if (auto* p = player(); p && realTimeField) il2cpp::writeField(p, realTimeField, &scaled);
 }
@@ -1007,7 +980,7 @@ void resetTimeOfDay() {
     if (auto* s = singleton(skyInstance)) call(skyClear, s, true);
 }
 void setRain(bool on) {
-    int weather = on;  // WeatherType: None, Raining
+    int weather = on;
     if (auto* s = singleton(skyInstance)) call(skyWeather, s, weather, true);
 }
 void resetWeather() {
@@ -1084,7 +1057,7 @@ Il2CppObject* recorder() {
     auto* r = net ? call(netRecorder, net) : nullptr;
     return isAlive(r) ? r : nullptr;
 }
-}  // namespace
+}
 std::optional<bool> micRecording() {
     auto* r = recorder();
     return r ? get<bool>(micGetOn, r) : std::nullopt;
@@ -1134,7 +1107,6 @@ Object Object::text(Vec2 size, Color color, bool topLeft) {
     auto* label = call(goAddComponent, go, il2cpp::typeObject(tmpClass));
     if (!label) return o;
     o.label_ = il2cpp::Ref(label);
-    // Read after AddComponent: TextMeshPro swaps the Transform for a RectTransform.
     auto* rect = call(goGetTransform, go);
     o.transform_ = il2cpp::Ref(rect);
     call(rectSetSize, rect, size);
@@ -1153,7 +1125,7 @@ Object Object::text(Vec2 size, Color color, bool topLeft) {
 bool Object::alive() const { return isAlive(object_.get()); }
 
 void Object::destroy() {
-    destroyObject(material_.get());  // Renderer.material makes a copy that we own
+    destroyObject(material_.get());
     destroyObject(object_.get());
     *this = Object();
 }
@@ -1212,7 +1184,6 @@ Il2CppObject* makePicture(unsigned char const* pixels, int width, int height) {
     return texture.get();
 }
 
-// The lists only change size when more is drawn, so nothing new is made for the garbage collector.
 template <class T>
 Il2CppObject* list(il2cpp::Ref& r, C c, std::vector<T> const& from) {
     if (il2cpp::arrayLength(r.get()) != from.size()) r = il2cpp::Ref(il2cpp::newArray(c, from.size()));
@@ -1223,7 +1194,6 @@ void setTriangles(Il2CppObject* mesh, Il2CppObject* triangles) {
     if (meshTriangles) call(meshTriangles, mesh, triangles);
     else call(meshSetTriangles, mesh, triangles, 0);
 }
-// Vertex colours are used as they are, so a game that lights in linear colour needs them converted.
 void setColors(Il2CppObject* mesh, il2cpp::Ref& r, std::vector<Color> const& from) {
     static bool const linear = get<int>(colorSpace, nullptr).value_or(1) == 1;
     static std::array<float, 256> const curve = [] {
@@ -1249,7 +1219,7 @@ void setColors(Il2CppObject* mesh, il2cpp::Ref& r, std::vector<Color> const& fro
     }
     call(meshColor ? meshColor : meshColor32, mesh, r.get());
 }
-}  // namespace
+}
 
 bool Panel::create(unsigned char const* pixels, int width, int height) {
     auto* shader = findShader({"Sprites/Default", "UI/Default"});
@@ -1260,7 +1230,7 @@ bool Panel::create(unsigned char const* pixels, int width, int height) {
     il2cpp::Ref material(il2cpp::newObject(materialClass));
     call(materialCtor, material.get(), shader);
     call(materialTexture, material.get(), texture.get());
-    call(materialQueue, material.get(), 4000);  // after everything else
+    call(materialQueue, material.get(), 4000);
     mesh_ = il2cpp::Ref(il2cpp::newObject(meshClass));
     call(meshCtor, mesh_.get());
     call(meshDynamic, mesh_.get());
@@ -1301,7 +1271,6 @@ void Panel::setVisible(bool on) {
     if (auto* o = object_.get(); isAlive(o)) call(goSetActive, o, on);
 }
 
-// ---- Smooth shapes ----
 bool Model::create(Look look, Picture const& picture, PanelMesh const& mesh) {
     destroy();
     static std::vector<std::pair<Picture const*, il2cpp::Ref>> pictures;
@@ -1342,7 +1311,7 @@ void Model::setMesh(PanelMesh const& m) {
     call(meshAt, mesh, at);
     call(meshUv, mesh, uv);
     if (!m.color.empty()) setColors(mesh, color_, m.color);
-    setTriangles(mesh, triangles);  // Unity also works out how big it is from these
+    setTriangles(mesh, triangles);
 }
 void Model::setPoints(std::vector<Vec3> const& at) {
     if (auto* mesh = mesh_.get(); isAlive(mesh) && il2cpp::arrayLength(at_.get()) == at.size()) call(meshAt, mesh, list(at_, vec3Class, at));
@@ -1355,7 +1324,7 @@ void Model::setColor(Color c) {
 }
 
 namespace {
-Il2CppObject* partOf(Il2CppObject* r, C type) {  // a script on a monkey
+Il2CppObject* partOf(Il2CppObject* r, C type) {
     auto* go = r && type ? call(componentGetObject, r) : nullptr;
     auto* found = go ? call(goGetComponent, go, il2cpp::typeObject(type)) : nullptr;
     return isAlive(found) ? found : nullptr;
@@ -1370,7 +1339,7 @@ Il2CppObject* boneTransform(Bone b, int who) {
     auto* t = field<Il2CppObject*>(bender.get(), boneFields[static_cast<size_t>(b) - 1]);
     return isAlive(t) ? t : nullptr;
 }
-}  // namespace
+}
 std::optional<Pose> bone(Bone b, int who) { return poseOf(boneTransform(b, who)); }
 float monkeySize(int who) {
     auto* t = boneTransform(Bone::Torso, who);
@@ -1391,7 +1360,6 @@ void Model::setPose(Pose p, Vec3 size) {
     call(trSetScale, t, size);
 }
 
-// ---- Things in the map, and your own monkey ----
 namespace {
 bool active(Il2CppObject* go) { return get<bool>(goGetActive, go).value_or(false); }
 Il2CppObject* findObject(char const* path) {
@@ -1402,11 +1370,10 @@ Il2CppObject* childOf(Il2CppObject* transform, char const* path) {
     auto* t = isAlive(transform) ? call(trFind, transform, il2cpp::newString(path)) : nullptr;
     return isAlive(t) ? t : nullptr;
 }
-// What is in a C# array or list. It keeps the array, so nothing in it can be cleaned up while it's being read.
 class Items {
 public:
     explicit Items(Il2CppObject* from) {
-        static std::vector<std::pair<C, M>> known;  // how to turn each kind of list into an array
+        static std::vector<std::pair<C, M>> known;
         if (!from) return;
         auto* type = il2cpp::classOf(from);
         auto k = std::find_if(known.begin(), known.end(), [type](auto& p) { return p.first == type; });
@@ -1421,13 +1388,12 @@ private:
     il2cpp::Ref array_;
     size_t count_ = 0;
 };
-Il2CppObject* findAll(C type) {  // every one of these scripts in the map
+Il2CppObject* findAll(C type) {
     auto* t = il2cpp::typeObject(type);
-    int inactive = 1, unsorted = 0;  // FindObjectsInactive.Include, FindObjectsSortMode.None
+    int inactive = 1, unsorted = 0;
     return findAll3 ? call(findAll3, nullptr, t, inactive, unsorted) : findAll2 ? call(findAll2, nullptr, t, unsorted) : call(findAll1, nullptr, t);
 }
 Il2CppObject* cosmeticsOf(Il2CppObject* monkey) { return getCosmetics ? call(getCosmetics, monkey) : field<Il2CppObject*>(monkey, cosmeticsField); }
-// Objects that were switched off here, to switch on again
 struct Hidden {
     std::vector<il2cpp::Ref> items;
     void hide(Il2CppObject* go) {
@@ -1440,10 +1406,9 @@ struct Hidden {
         items.clear();
     }
 } leaves, cosmetics;
-}  // namespace
+}
 
 void setSnow(bool on) {
-    // The snow is always in the forest. The game's own script hides it unless it is snowing, so that is paused.
     static il2cpp::Ref snow, flakes, script;
     static bool was[2]{};
     if (!on) {
@@ -1476,7 +1441,6 @@ void hideLeaves(bool on) {
         auto* map = findObject(path);
         auto* t = map ? call(goGetTransform, map) : nullptr;
         int count = t ? get<int>(trChildCount, t).value_or(0) : 0;
-        // As in ii's: the leaves are the last three pieces that share one name
         std::vector<std::pair<std::string, std::vector<il2cpp::Ref>>> named;
         for (int i = 0; i < count; i++) {
             auto* child = call(trGetChild, t, i);
@@ -1495,7 +1459,7 @@ void hideLeaves(bool on) {
 void setAmbience(bool on) {
     static std::vector<il2cpp::Ref> quiet;
     if (on) {
-        for (auto& r : quiet) if (isAlive(r.get())) call(behaviourSetEnabled, r.get(), true);  // it sets its own volume again
+        for (auto& r : quiet) if (isAlive(r.get())) call(behaviourSetEnabled, r.get(), true);
         quiet.clear();
         return;
     }
@@ -1552,7 +1516,7 @@ void setSkyColor(std::optional<Color> c) {
         call(materialCtor, paint.get(), shader);
     }
     call(materialSetColor, paint.get(), *c);
-    auto* now = call(rendererGetShared, renderer.get());  // the game changes it as the day goes by
+    auto* now = call(rendererGetShared, renderer.get());
     if (now == paint.get()) return;
     old = il2cpp::Ref(now);
     call(rendererSetMaterial, renderer.get(), paint.get());
@@ -1581,22 +1545,17 @@ float worldGravity() { return get<Vec3>(physicsGravity, nullptr).value_or(Vec3{}
 float timeScale() { return get<float>(timeGetScale, nullptr).value_or(1); }
 int ping() { return get<int>(photonPing, nullptr).value_or(0); }
 
-// ---- Projectiles ----
 namespace {
-struct Kind { std::string id; il2cpp::Ref one; };  // one of each, to ask the game for more of the same
+struct Kind { std::string id; il2cpp::Ref one; };
 std::vector<Kind> kinds;
-// A projectile that can be caught would tell the lobby about it, so that is off while it is the menu's
 struct Shot { il2cpp::Ref object, catcher; };
 std::vector<Shot> shots;
 constexpr size_t kMostShots = 120;
 std::string textOf(M m, Il2CppObject* o) { auto* s = call(m, o); return s ? il2cpp::toString(s) : ""; }
-// ---- What the lobby can be shown ----
-// The game counts everything you can throw by hand as a cosmetic, snowballs too, and only loads one when you first pick
-// it up. So load them here. Those that you can pick up from the ground are free, and the others have to be yours.
 struct Throwable { std::string id; int index; Il2CppObject* prefab; };
 constexpr int kMostKinds = 500;
-std::vector<std::pair<int, il2cpp::Ref>> allowed;  // the number that the lobby is told, and the item
-size_t loading = 0;                                // how many of those were asked for
+std::vector<std::pair<int, il2cpp::Ref>> allowed;
+size_t loading = 0;
 int loadPause = 0;
 char const* cantShow() {
     if (!throwClass || !throwPrefab || !throwIndex) return "SnowballThrowable";
@@ -1625,18 +1584,18 @@ void findAllowed(Il2CppObject* r) {
         if (free || get<bool>(itemAllowed, r, item).value_or(false)) allowed.emplace_back(i, il2cpp::Ref(item));
     }
 }
-void loadNext() {  // one at a time, so the game doesn't stutter
+void loadNext() {
     if (loading >= allowed.size() || --loadPause > 0) return;
     loadPause = 10;
     auto* r = singleton(localRig);
     if (auto* items = r ? field<Il2CppObject*>(r, itemsField) : nullptr) call(loadItem, items, allowed[loading++].second.get());
 }
-Il2CppObject* inHand(Il2CppObject* r, int index) {  // the one that the game has ready for your right hand
+Il2CppObject* inHand(Il2CppObject* r, int index) {
     Items things(field<Il2CppObject*>(field<Il2CppObject*>(r, dockField), rightThrows));
     auto* go = index >= 0 && static_cast<size_t>(index) < things.size() ? things[static_cast<size_t>(index)] : nullptr;
     return isAlive(go) ? go : nullptr;
 }
-std::vector<Throwable> throwables() {  // those that are loaded
+std::vector<Throwable> throwables() {
     std::vector<Throwable> all;
     auto* r = cantShow() ? nullptr : singleton(localRig);
     if (!r) return all;
@@ -1644,26 +1603,26 @@ std::vector<Throwable> throwables() {  // those that are loaded
     for (auto& [index, item] : allowed) {
         auto* go = inHand(r, index);
         auto* s = go ? call(goGetComponent, go, il2cpp::typeObject(throwClass)) : nullptr;
-        if (!isAlive(s) || il2cpp::classOf(s) == growingClass) continue;  // those are shared in another way
+        if (!isAlive(s) || il2cpp::classOf(s) == growingClass) continue;
         auto* prefab = field<Il2CppObject*>(s, throwPrefab);
         if (isAlive(prefab)) all.push_back({textOf(goGetTag, prefab), index, prefab});
     }
     return all;
 }
-}  // namespace
+}
 std::vector<Projectile> projectiles() {
     std::vector<Projectile> all;
     auto* pools = has(Need::Projectiles) ? singleton(poolsInstance) : nullptr;
     if (!pools) return all;
     kinds.clear();
     auto add = [&](Il2CppObject* go) {
-        auto id = textOf(goGetTag, go);  // the game tells its pools apart by this
+        auto id = textOf(goGetTag, go);
         if (id.empty() || std::any_of(kinds.begin(), kinds.end(), [&id](auto& k) { return k.id == id; })) return;
         if (!get<bool>(poolThere, pools, go).value_or(false)) return;
         kinds.push_back({id, il2cpp::Ref(go)});
         all.push_back({id, textOf(objName, go)});
     };
-    if (auto* r = cantShow() ? nullptr : singleton(localRig)) findAllowed(r);  // new ones can have come
+    if (auto* r = cantShow() ? nullptr : singleton(localRig)) findAllowed(r);
     for (auto& t : throwables()) add(t.prefab);
     return all;
 }
@@ -1672,7 +1631,7 @@ void launchProjectile(std::string const& id, Vec3 at, Vec3 vel) {
     auto kind = std::find_if(kinds.begin(), kinds.end(), [&id](auto& k) { return k.id == id; });
     if (!pools || kind == kinds.end() || !isAlive(kind->one.get())) return;
     if (!get<bool>(poolThere, pools, kind->one.get()).value_or(false)) return;
-    if (shots.size() >= kMostShots) {  // the oldest makes room
+    if (shots.size() >= kMostShots) {
         auto& old = shots.front();
         if (isAlive(old.object.get()) && active(old.object.get())) call(poolPut, pools, old.object.get());
         if (isAlive(old.catcher.get())) call(behaviourSetEnabled, old.catcher.get(), true);
@@ -1688,7 +1647,6 @@ void launchProjectile(std::string const& id, Vec3 at, Vec3 vel) {
     il2cpp::Ref catcher(script(catchClass));
     if (catcher.get()) call(behaviourSetEnabled, catcher.get(), false);
     Il2CppObject* nobody = nullptr;
-    // One that was a big snowball before can still have its blast, which others would be told about.
     if (shot) il2cpp::emptyNullable(shot, shotKnock);
     if (shot) call(shotLaunch, shot, at, vel, nobody, false, false, 0, monkeySize(), false, Color{1, 1, 1, 1});
     shots.push_back({std::move(go), std::move(catcher)});
@@ -1697,26 +1655,24 @@ namespace {
 int held = -1, heldFrames = 0, heldLeft = 0, lookPause = 0, sentThrows = 0;
 bool handFull = false;
 std::string heldId, wantedId;
-constexpr int kHeard = 30;  // frames. The game shares what you hold about ten times a second.
+constexpr int kHeard = 30;
 void letGo() {
     auto* r = held >= 0 ? singleton(localRig) : nullptr;
     if (r && get<int>(getHeld, r).value_or(-1) == held) {
         call(setHeld, r, -1);
-        // The game can have put it in your hand too
         if (auto* go = inHand(r, held); go && active(go)) call(goSetActive, go, false);
     }
     held = -1, heldFrames = 0, heldId.clear();
 }
-}  // namespace
+}
 void holdProjectile(std::string const& id) {
     auto* r = has(Need::Projectiles) && !cantShow() ? singleton(localRig) : nullptr;
     if (!r) return;
     heldLeft = 60;
     int now = get<int>(getHeld, r).value_or(-1);
-    handFull = now >= 0 && now != held;  // you really hold something
+    handFull = now >= 0 && now != held;
     if (handFull) { held = -1, heldFrames = 0, heldId.clear(); return; }
     if (held >= 0 && now != held) call(setHeld, r, held), heldFrames = 0;
-    // Look for it when you pick another, and now and then while it isn't loaded
     if (held >= 0 && id == heldId) return;
     if (id == wantedId && --lookPause > 0) return;
     wantedId = id, lookPause = 40;
@@ -1725,7 +1681,7 @@ void holdProjectile(std::string const& id) {
     if (at == all.end()) at = std::find_if(all.begin(), all.end(), [](auto& t) { return t.id.find("nowball") != std::string::npos; });
     if (at == all.end()) at = all.begin();
     if (at == all.end() || at->index == held) return;
-    if (held < 0) heldFrames = 0;  // after another one, they see that a moment longer
+    if (held < 0) heldFrames = 0;
     held = at->index, heldId = at->id;
     call(setHeld, r, held);
 }
@@ -1757,12 +1713,11 @@ void tidyProjectiles() {
     std::erase_if(shots, [](Shot& s) {
         bool alive = isAlive(s.object.get());
         if (alive && active(s.object.get())) return false;
-        if (alive && isAlive(s.catcher.get())) call(behaviourSetEnabled, s.catcher.get(), true);  // back in the pool
+        if (alive && isAlive(s.catcher.get())) call(behaviourSetEnabled, s.catcher.get(), true);
         return true;
     });
 }
 
-// ---- Other menu users ----
 namespace {
 Il2CppObject* myself() {
     auto* me = call(photonMe, nullptr);
@@ -1777,15 +1732,13 @@ std::string noteOf(Il2CppObject* person) {
     auto* table = tableOf(person);
     auto* key = il2cpp::newString(kNote);
     auto* value = table ? call(tableGet, table, key) : nullptr;
-    // Anyone can put anything there, so make sure it is text
     if (!value || il2cpp::classOf(value) != il2cpp::classOf(key)) return "";
     return il2cpp::toString(value);
 }
-}  // namespace
-// The classes couldn't be found by their names, so look at what the game really uses
+}
 static void learnNotes() {
     static int waited = 0;
-    if (waited++ % 200) return;  // this is asked many times a frame
+    if (waited++ % 200) return;
     auto* me = myself();
     if (!me) return;
     static C seenBefore;
@@ -1814,7 +1767,6 @@ std::optional<Body> body(int who) {
     if (!p) return std::nullopt;
     auto head = poseOf(p->head), left = poseOf(p->left), right = poseOf(p->right);
     if (!head || !left || !right) return std::nullopt;
-    // The game turns and moves the hands a little compared to the controllers. This is the way back.
     auto controller = [r, size = monkeySize(who)](Pose hand, size_t i) {
         auto* map = field<Il2CppObject*>(r, rigParts[i]);
         auto turn = field<Vec3>(map, mapTwist), shift = field<Vec3>(map, mapShift);
@@ -1822,6 +1774,7 @@ std::optional<Body> body(int who) {
     };
     return Body{*head, controller(*left, 1), controller(*right, 2)};
 }
+uintptr_t rigMark(int who) { return reinterpret_cast<uintptr_t>(rigOf(who)); }
 static int around_ = 0;
 int othersAround() { return around_; }
 static std::vector<TagPlayer> playersIn(Il2CppObject* g) {
@@ -1868,25 +1821,34 @@ std::vector<Note> notes() {
     around_ = 0;
     std::erase_if(seen, [](Seen const& s) { return shown.frame - s.frame > 300 || !isAlive(s.rig); });
     if (!has(Need::Others)) return all;
-    if (!has(Need::Rig)) {  // nobody says when they have their turn, so look for them
+    if (!has(Need::Rig)) {
         static int looked = 0;
         if (looked++ % 4 == 0) {
             Items rigs(findAll(rigClass));
             for (size_t i = 0; i < rigs.size(); i++) if (auto* r = rigs[i]; r && !isMine(r)) see(r);
         }
     }
+    auto known = [&all](int who) { return std::any_of(all.begin(), all.end(), [who](auto& n) { return n.who == who; }); };
+    if (auto* list = photonOthers && photonActor ? call(photonOthers, nullptr) : nullptr) {
+        Items people(list);
+        for (size_t i = 0; i < people.size(); i++) {
+            int who = people[i] ? get<int>(photonActor, people[i]).value_or(-1) : -1;
+            if (who > 0) all.push_back({who, noteOf(people[i])});
+        }
+    }
     auto* room = call(photonRoom, nullptr);
     for (auto& s : seen) {
         if (!around(s)) continue;
         int who = actorOf(s.rig);
-        if (who != s.who && s.hidden) s.hidden = false, showBody(s.rig, true);  // the game gave it to someone else
+        if (who != s.who && s.hidden) s.hidden = false, showBody(s.rig, true);
         s.who = who;
-        if (who <= 0) continue;
-        around_++;
+        if (who <= 0 || known(who)) continue;
         auto* player = photonOf(s.rig);
         if (!player && room) player = call(roomPlayer, room, who, false);
-        if (auto text = noteOf(player); !text.empty()) all.push_back({who, text});
+        all.push_back({who, noteOf(player)});
     }
+    around_ = static_cast<int>(all.size());
+    std::erase_if(all, [](auto& n) { return n.text.empty(); });
     return all;
 }
 
@@ -1910,4 +1872,4 @@ std::vector<Zone> zones(ZoneKind kind) {
     return all;
 }
 
-}  // namespace game
+}

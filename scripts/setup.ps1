@@ -1,4 +1,3 @@
-# Downloads the two libraries the mod links to, and checks their SHA-256 hashes.
 $ErrorActionPreference = 'Stop'
 $extern = Join-Path $PSScriptRoot '../extern'
 New-Item -ItemType Directory -Force $extern | Out-Null
