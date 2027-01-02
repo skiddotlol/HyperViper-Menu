@@ -31,10 +31,20 @@ def run(*command):
         sys.exit(f"{Path(str(command[0])).name} failed:\n{r.stdout}{r.stderr}")
 
 
+assets_from = os.environ.get("HV_ASSETS_FROM")
 menu = hv.Builder(ROOT)
-menu.refresh()
-if menu.state != "ready":
-    sys.exit("The menu doesn't compile, so there is nothing to put in the launcher.")
+if assets_from:
+    src_assets = Path(assets_from).resolve()
+    needed = ("menu.zip", "menu.txt", "online.txt", "update-key.der", "frida-inject", "FRIDA-LICENSE.txt", "frida-size.txt")
+    missing = [n for n in needed if not (src_assets / n).exists()]
+    if missing:
+        sys.exit(f"HV_ASSETS_FROM missing: {', '.join(missing)} in {src_assets}")
+    version_name = (src_assets / "menu.txt").read_text(encoding="utf-8").strip().split()[0]
+else:
+    menu.refresh()
+    if menu.state != "ready":
+        sys.exit("The menu doesn't compile, so there is nothing to put in the launcher.")
+    version_name = menu.manifest.split()[0]
 
 keystore, password = hv.KEYS / "launcher.keystore", hv.KEYS / "launcher-password.txt"
 if not keystore.exists():
@@ -46,17 +56,21 @@ with tempfile.TemporaryDirectory(prefix="hv-apk-") as t:
     work = Path(t)
     assets = work / "assets"
     assets.mkdir()
-    (assets / "menu.zip").write_bytes(menu.zip)
-    (assets / "menu.txt").write_text(menu.manifest)
-    name = publish.repository()
-    (assets / "online.txt").write_text(publish.update_url(name) if name else "")
-    (assets / "update-key.der").write_bytes(menu.key.public_key().public_bytes(ser.Encoding.DER, ser.PublicFormat.SubjectPublicKeyInfo))
-    shutil.copy(frida / "frida-inject", assets)
-    shutil.copy(frida / "FRIDA-LICENSE.txt", assets)
-    (assets / "frida-size.txt").write_text(str((frida / "frida-inject").stat().st_size))
+    if assets_from:
+        for n in ("menu.zip", "menu.txt", "online.txt", "update-key.der", "frida-inject", "FRIDA-LICENSE.txt", "frida-size.txt"):
+            shutil.copy(src_assets / n, assets / n)
+    else:
+        (assets / "menu.zip").write_bytes(menu.zip)
+        (assets / "menu.txt").write_text(menu.manifest)
+        name = publish.repository()
+        (assets / "online.txt").write_text(publish.update_url(name) if name else "")
+        (assets / "update-key.der").write_bytes(menu.key.public_key().public_bytes(ser.Encoding.DER, ser.PublicFormat.SubjectPublicKeyInfo))
+        shutil.copy(frida / "frida-inject", assets)
+        shutil.copy(frida / "FRIDA-LICENSE.txt", assets)
+        (assets / "frida-size.txt").write_text(str((frida / "frida-inject").stat().st_size))
     run(tools / "aapt2.exe", "compile", "--dir", HERE / "res", "-o", work / "res.zip")
     run(tools / "aapt2.exe", "link", "-I", platform, "--manifest", HERE / "AndroidManifest.xml", "-A", assets,
-        "--version-code", int(time.time() // 60), "--version-name", menu.manifest.split()[0], "-o", work / "plain.apk", work / "res.zip")
+        "--version-code", int(time.time() // 60), "--version-name", version_name, "-o", work / "plain.apk", work / "res.zip")
     run("javac", "-source", "11", "-target", "11", "-Xlint:-options", "-classpath", platform, "-d", work / "classes",
         *(HERE / "src").rglob("*.java"))
     run("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--release", "--min-api", "29", "--lib", platform,
@@ -67,5 +81,4 @@ with tempfile.TemporaryDirectory(prefix="hv-apk-") as t:
     run("java", "-jar", tools / "lib/apksigner.jar", "sign", "--ks", keystore, "--ks-pass", f"file:{password}", "--out", out, work / "aligned.apk")
     run("java", "-jar", tools / "lib/apksigner.jar", "verify", out)
 Path(str(out) + ".idsig").unlink(missing_ok=True)
-print(f"Built {out} ({out.stat().st_size / 1e6:.0f} MB), menu build {menu.manifest.split()[0]}, "
-      + (f"updates from github.com/{name}" if name else "updates only on the home network (no GitHub page set)"))
+print(f"Built {out} ({out.stat().st_size / 1e6:.0f} MB), menu build {version_name}")

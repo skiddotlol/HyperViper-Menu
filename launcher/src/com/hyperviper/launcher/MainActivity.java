@@ -5,6 +5,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
@@ -65,6 +66,7 @@ public final class MainActivity extends Activity {
     private TextView rootText, rootHelp, step, build, updateText, installedText, console;
     private ProgressBar progress;
     private boolean rooted, busy, watching;
+    private boolean rootHelperShown;  // only auto-open the onboarding once per MainActivity instance
     private long launchedAt;
 
     @Override
@@ -333,6 +335,18 @@ public final class MainActivity extends Activity {
         rootText.setText(yes ? "Rooted! Ready To Launch" : "Not Rooted");
         helpCard.setVisibility(yes ? View.GONE : View.VISIBLE);
         launch.setReady(yes && !busy);
+        if (!yes && !rootHelperShown && !busy) openRootHelper(true);  // first time no root: auto-open the onboarding
+    }
+
+    private void openRootHelper(boolean auto) {
+        rootHelperShown = true;
+        try {
+            Intent i = new Intent(this, RootOnboardActivity.class);
+            if (auto) i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+        } catch (Exception e) {
+            // If the activity isn't registered, fall back silently; the inline help card stays.
+        }
     }
 
     private void showInstalled() {
@@ -458,12 +472,18 @@ public final class MainActivity extends Activity {
         page.addView(step, size(this, FILL, WRAP, 6));
 
         LinearLayout help = card(this);
-        rootHelp = text(this, "The menu needs root to get into the game. Turn root on, allow HyperViper Launcher if a popup asks, then check again.", 15, DIM, false);
+        rootHelp = text(this, "The menu needs root to get into the game. No root yet? Tap Get Root for a guided Wireless Debugging walkthrough.", 15, DIM, false);
         helpCard = help;
         help.addView(rootHelp);
-        help.addView(button(this, "Check Again", () -> {
+        LinearLayout helpButtons = row(this);
+        helpButtons.addView(button(this, "Get Root", () -> openRootHelper(false)));
+        TextView checkAgain = button(this, "Check Again", () -> {
             if (!busy) checkRoot();
-        }), size(this, WRAP, WRAP, 12));
+        });
+        LinearLayout.LayoutParams caLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        caLp.leftMargin = dp(this, 10);
+        helpButtons.addView(checkAgain, caLp);
+        help.addView(helpButtons, size(this, WRAP, WRAP, 12));
         page.addView(help, size(this, FILL, WRAP, 22));
         return page;
     }

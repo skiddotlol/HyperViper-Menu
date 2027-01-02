@@ -13,5 +13,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".RootOnboardActivity" android:exported="false"
+            android:resizeableActivity="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|uiMode|navigation">
+            <layout android:defaultWidth="1024dp" android:defaultHeight="640dp" android:minWidth="640dp" android:minHeight="420dp" />
+        </activity>
     </application>
 </manifest>
