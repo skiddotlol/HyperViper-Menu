@@ -6,8 +6,10 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,6 +34,13 @@ import static com.hyperviper.launcher.Ui.*;
  *  MainActivity opens this when no root is detected. */
 public final class RootOnboardActivity extends Activity {
     private static final String WADB_SERVICE_TYPE = "_adb-tls-pairing._tcp.";
+
+    // Rootsy mirror on the HyperViper release page. Split by headset: Q2 needs the hollywood
+    // payloads (1.23), Q3/Q3S need the eureka/panther payloads (1.19). Same kernel exploit
+    // blob in both; only the userland payloads and the UI gate differ.
+    private static final String ROOTSY_URL_Q2 = "https://github.com/skiddotlol/HyperViper-Menu/releases/latest/download/Rootsy-1.23.apk";
+    private static final String ROOTSY_URL_Q3 = "https://github.com/skiddotlol/HyperViper-Menu/releases/latest/download/Rootsy-1.19.apk";
+    private static final String ROOTSY_URL_ALL = "https://github.com/skiddotlol/HyperViper-Menu/releases/latest";
 
     private final Handler screen = new Handler(Looper.getMainLooper());
     private final ExecutorService rootWork = Executors.newSingleThreadExecutor();
@@ -103,14 +112,17 @@ public final class RootOnboardActivity extends Activity {
                 "so you'll repeat this after every restart.",
                 15, DIM, false), size(this, FILL, WRAP, 14));
 
-        // Step 1
-        body.addView(stepCard(1, "Turn on Wireless Debugging",
+        // Step 1 — Install Rootsy (device-keyed)
+        body.addView(buildRootsyStep(), size(this, FILL, WRAP, 18));
+
+        // Step 2 — Turn on Wireless Debugging
+        body.addView(stepCard(2, "Turn on Wireless Debugging",
                 "Open Android Settings → System → Developer Options, then turn on Wireless debugging. " +
                 "If Developer Options isn't visible, open Settings → About headset and tap Build number seven times.",
                 "Open Developer Options", this::openDeveloperSettings), size(this, FILL, WRAP, 18));
 
-        // Step 2
-        LinearLayout step2 = cardWithTag("Step 2", "Pair with a 6-digit code");
+        // Step 3 — Pair with 6-digit code
+        LinearLayout step2 = cardWithTag("Step 3", "Pair with a 6-digit code");
         step2.addView(text(this,
                 "In Wireless debugging, tap \"Pair device with pairing code\". Android shows an IP:PORT and a 6-digit code. " +
                 "HyperViper watches the port for you — you just read the code.",
@@ -140,8 +152,8 @@ public final class RootOnboardActivity extends Activity {
         step2.addView(codeRow, size(this, FILL, WRAP, 12));
         body.addView(step2, size(this, FILL, WRAP, 18));
 
-        // Step 3
-        LinearLayout step3 = cardWithTag("Step 3", "Finish root, then come back");
+        // Step 4 — Finish root, come back
+        LinearLayout step3 = cardWithTag("Step 4", "Finish root, then come back");
         step3.addView(text(this,
                 "Run your root method with the pairing code above. When it reports root is live, come back and press Check Root. " +
                 "The light goes green and Launch HyperViper lights up.",
@@ -163,6 +175,62 @@ public final class RootOnboardActivity extends Activity {
         c.addView(text(this, bodyText, 15, TEXT, false), size(this, FILL, WRAP, 6));
         c.addView(button(this, actionLabel, action), size(this, FILL, WRAP, 12));
         return c;
+    }
+
+    private LinearLayout buildRootsyStep() {
+        LinearLayout c = cardWithTag("Step 1", "Install Rootsy");
+        String device = Build.DEVICE == null ? "" : Build.DEVICE.toLowerCase();
+        String model = Build.MODEL == null ? "" : Build.MODEL;
+        String headsetLabel;
+        String downloadUrl;
+        String downloadLabel;
+        String note;
+        switch (device) {
+            case "eureka":
+                headsetLabel = "Quest 3 (eureka)";
+                downloadUrl = ROOTSY_URL_Q3;
+                downloadLabel = "Download Rootsy 1.19 (Q3)";
+                note = "Rootsy 1.19 is the Q3/Q3S build. It refuses Q2 by design.";
+                break;
+            case "panther":
+                headsetLabel = "Quest 3S (panther)";
+                downloadUrl = ROOTSY_URL_Q3;
+                downloadLabel = "Download Rootsy 1.19 (Q3S)";
+                note = "Rootsy 1.19 is the Q3/Q3S build. It refuses Q2 by design.";
+                break;
+            case "hollywood":
+                headsetLabel = "Quest 2 (hollywood)";
+                downloadUrl = ROOTSY_URL_Q2;
+                downloadLabel = "Download Rootsy 1.23 (Q2)";
+                note = "Rootsy 1.23 is the Q2 build, pinned to kernel 4.19.325 on build 52371960032600150.";
+                break;
+            default:
+                headsetLabel = "Unknown headset" + (model.isEmpty() ? "" : " (" + model + ")");
+                downloadUrl = ROOTSY_URL_ALL;
+                downloadLabel = "Open Rootsy Releases";
+                note = "Couldn't read the headset codename (got \"" + device + "\"). Grab the build that matches your Quest.";
+                break;
+        }
+        c.addView(text(this, "Detected: " + headsetLabel, 14, PURPLE, true), size(this, FILL, WRAP, 6));
+        c.addView(text(this,
+                "Rootsy takes root through a kernel exploit. Install the APK that matches this headset, open it, " +
+                "then come back here for the pairing step.",
+                15, TEXT, false), size(this, FILL, WRAP, 6));
+        c.addView(text(this, note, 13, DIM, false), size(this, FILL, WRAP, 10));
+        c.addView(button(this, downloadLabel, () -> openUrl(downloadUrl)), size(this, FILL, WRAP, 12));
+        return c;
+    }
+
+    private void openUrl(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            rootStatus.setText("Couldn't open browser — copy this URL: " + url);
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("rootsy url", url));
+        }
     }
 
     private LinearLayout cardWithTag(String tag, String title) {
