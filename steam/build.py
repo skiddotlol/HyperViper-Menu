@@ -45,7 +45,7 @@ def native():
     if any(r.returncode for _, r in done):
         sys.exit(1)
     out = OUT / "menu/HyperViper.native"
-    subprocess.run([gcc, "-shared", "-s", "-static", "-Wl,--no-insert-timestamp", *(str(o) for o, _ in done), "-lws2_32", "-lpsapi", "-o", str(out)], check=True)
+    subprocess.run([gcc, "-shared", "-s", "-static", "-Wl,--no-insert-timestamp", *(str(o) for o, _ in done), "-lws2_32", "-lpsapi", "-lshell32", "-lcomdlg32", "-o", str(out)], check=True)
     print(f"{out.name}: {out.stat().st_size // 1024} KB")
 
 

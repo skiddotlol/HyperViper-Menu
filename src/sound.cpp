@@ -1,5 +1,6 @@
 #include "sound.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstdio>
@@ -7,6 +8,18 @@
 #include <string>
 #include <string_view>
 #include <utility>
+
+#ifdef HV_STEAM
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <commdlg.h>
+#include <shellapi.h>
+#include <cwchar>
+#include <filesystem>
+#include "steam.hpp"
+#endif
 
 using game::Need, game::Object;
 
@@ -176,7 +189,93 @@ template <size_t Slot>
 Mod slotMod(char const* name) {
     return {name, Mod::Action, Need::Soundboard, [](Frame&) { playSlot(static_cast<int>(Slot)); }, nullptr, nullptr, 0, nullptr, {}, false, false, slotTitle<Slot>};
 }
+#ifdef HV_STEAM
+struct OwnSound { std::string title; std::filesystem::path path; };
+std::vector<OwnSound> own;
+bool ownLoaded = false;
+std::filesystem::path ownFolder() { return std::filesystem::path(configFolder()) / "HyperViper Sounds"; }
+std::string fileUrl(std::filesystem::path const& path) {
+    std::string text = std::filesystem::absolute(path).generic_string(), out = "file:///";
+    for (unsigned char c : text) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/' || c == ':') out += static_cast<char>(c);
+        else { char buf[4]; std::snprintf(buf, sizeof buf, "%%%02X", c); out += buf; }
+    }
+    return out;
+}
+void loadOwn() {
+    own.clear();
+    ownLoaded = true;
+    std::error_code ec;
+    auto dir = ownFolder();
+    if (!std::filesystem::is_directory(dir, ec)) return;
+    std::vector<std::filesystem::path> files;
+    for (auto const& e : std::filesystem::directory_iterator(dir, ec)) {
+        if (ec) break;
+        if (!e.is_regular_file(ec)) continue;
+        std::string ext = e.path().extension().string();
+        for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (ext == ".mp3" || ext == ".ogg" || ext == ".wav") files.push_back(e.path());
+    }
+    std::sort(files.begin(), files.end(), [](auto const& a, auto const& b) { return a.filename().string() < b.filename().string(); });
+    if (files.size() > static_cast<size_t>(kSlots)) files.resize(static_cast<size_t>(kSlots));
+    for (auto const& p : files) own.push_back({cleanTitle(p.stem().string()), p});
+}
+void importOwn() {
+    std::error_code ec;
+    std::filesystem::create_directories(ownFolder(), ec);
+    auto dir = std::filesystem::absolute(ownFolder()).wstring();
+    wchar_t pick[MAX_PATH * 64]{};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof ofn;
+    ofn.lpstrFilter = L"Audio Files (*.mp3;*.ogg;*.wav)\0*.mp3;*.ogg;*.wav\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFile = pick;
+    ofn.nMaxFile = static_cast<DWORD>(sizeof pick / sizeof pick[0]);
+    ofn.lpstrInitialDir = dir.c_str();
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_NOCHANGEDIR;
+    ofn.lpstrTitle = L"Import sounds";
+    if (!GetOpenFileNameW(&ofn)) return;
+    auto target = ownFolder();
+    size_t first = std::wcslen(pick), at = first + 1;
+    if (at >= sizeof pick / sizeof pick[0] || pick[at] == 0) {
+        std::filesystem::path file(pick);
+        std::filesystem::copy_file(file, target / file.filename(), std::filesystem::copy_options::overwrite_existing, ec);
+    } else {
+        for (size_t i = at; i < sizeof pick / sizeof pick[0];) {
+            size_t len = std::wcslen(pick + i);
+            if (!len) break;
+            std::filesystem::path file = std::filesystem::path(pick) / std::wstring(pick + i, len);
+            std::filesystem::copy_file(file, target / file.filename(), std::filesystem::copy_options::overwrite_existing, ec);
+            i += len + 1;
+        }
+    }
+    loadOwn();
+}
+void openOwnFolder() {
+    std::error_code ec;
+    std::filesystem::create_directories(ownFolder(), ec);
+    auto dir = std::filesystem::absolute(ownFolder()).wstring();
+    ShellExecuteW(nullptr, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+void playOwnSlot(int slot) {
+    if (slot < 0 || slot >= static_cast<int>(own.size())) return;
+    game::fetchAudio(fileUrl(own[static_cast<size_t>(slot)].path));
+    loadingList = false;
+    loadingClip = true;
+}
+template <size_t Slot>
+char const* ownTitle() {
+    if (Slot < own.size()) return own[Slot].title.c_str();
+    return "no file";
+}
+template <size_t Slot>
+Mod ownMod(char const* name) {
+    return {name, Mod::Action, Need::Soundboard, [](Frame&) { playOwnSlot(static_cast<int>(Slot)); }, nullptr, nullptr, 0, nullptr, {}, false, false, ownTitle<Slot>};
+}
+#endif
 void soundboardFrame(Frame& f) {
+#ifdef HV_STEAM
+    if (!ownLoaded) loadOwn();
+#endif
     if (soundEnds > 0 && f.time >= soundEnds) {
         soundEnds = 0;
         game::stopVoiceSound();
@@ -265,6 +364,15 @@ Category soundboardCategory() {
         {"Previous Soundboard Page", Mod::Action, Need::Soundboard, [](Frame&) { turnPage(-1); }, nullptr, nullptr, 0, nullptr, {}, false},
         {"Next Soundboard Page", Mod::Action, Need::Soundboard, [](Frame&) { turnPage(1); }, nullptr, nullptr, 0, nullptr, {}, false},
         {"Stop Soundboard", Mod::Action, Need::Soundboard, [](Frame&) { stopSoundboard(); }, nullptr, nullptr, 0, nullptr, {}, false},
+#ifdef HV_STEAM
+        {"Import MP3...", Mod::Action, Need::Soundboard, [](Frame&) { importOwn(); }, nullptr, nullptr, 0, nullptr, {}, false},
+        {"Own Sounds Folder", Mod::Action, Need::Soundboard, [](Frame&) { openOwnFolder(); }, nullptr, nullptr, 0, nullptr, {}, false},
+        {"Reload Own Sounds", Mod::Action, Need::Soundboard, [](Frame&) { loadOwn(); }, nullptr, nullptr, 0, nullptr, {}, false},
+        ownMod<0>("Own Sound 1"), ownMod<1>("Own Sound 2"), ownMod<2>("Own Sound 3"), ownMod<3>("Own Sound 4"),
+        ownMod<4>("Own Sound 5"), ownMod<5>("Own Sound 6"), ownMod<6>("Own Sound 7"), ownMod<7>("Own Sound 8"),
+        ownMod<8>("Own Sound 9"), ownMod<9>("Own Sound 10"), ownMod<10>("Own Sound 11"), ownMod<11>("Own Sound 12"),
+        ownMod<12>("Own Sound 13"), ownMod<13>("Own Sound 14"), ownMod<14>("Own Sound 15"), ownMod<15>("Own Sound 16"),
+#endif
         slotMod<0>("Sound 1"), slotMod<1>("Sound 2"), slotMod<2>("Sound 3"), slotMod<3>("Sound 4"),
         slotMod<4>("Sound 5"), slotMod<5>("Sound 6"), slotMod<6>("Sound 7"), slotMod<7>("Sound 8"),
         slotMod<8>("Sound 9"), slotMod<9>("Sound 10"), slotMod<10>("Sound 11"), slotMod<11>("Sound 12"),

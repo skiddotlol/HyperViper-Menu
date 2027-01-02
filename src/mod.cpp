@@ -1049,6 +1049,7 @@ void beforeMovement() { beforeMovement(seconds()); }
 #ifdef HV_STEAM
 static std::string folder;
 void setSaveFolder(char const* f) { folder = f; }
+std::string configFolder() { return folder; }
 static std::string saveFile() { return folder + "/hyperviper-steam-menu.txt"; }
 imgui_menu::Picture const& menuLetters() { return letters(); }
 game::PanelMesh const* screenMenu() { return onScreen ? &window.shape() : nullptr; }

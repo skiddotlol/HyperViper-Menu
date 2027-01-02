@@ -1,6 +1,7 @@
 #include <cstring>
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -27,9 +28,9 @@
 
 static int failures = 0;
 #ifdef HV_STEAM
-constexpr int kExtra = 1;
+constexpr int kExtra = 1, kOwnSounds = 19;
 #else
-constexpr int kExtra = 0;
+constexpr int kExtra = 0, kOwnSounds = 0;
 #endif
 #define CHECK(x) ((x) ? void() : (failures++, void(std::printf("FAILED line %d: %s\n", __LINE__, #x))))
 
@@ -447,7 +448,7 @@ static void testEveryMod() {
             if (m && m % menu::kRows == 0) touch(menu::kNext);
             int row = int(m) % menu::kRows;
             CHECK(rowText(row) == mod.label());
-            if (all[c].alwaysAllowed || all[c].name == "Bot" || mod.name == "Search MyInstants") continue;
+            if (all[c].alwaysAllowed || all[c].name == "Bot" || mod.name == "Search MyInstants" || mod.name == "Import MP3..." || mod.name == "Own Sounds Folder") continue;
             std::string before = mod.label();
             sim::in = {};
             frames(2);
@@ -489,7 +490,7 @@ static void testEveryMod() {
     CHECK(dead == 0);
     CHECK(restored());
     std::printf("%zu categories, %zu mods and settings\n", all.size(), total);
-    CHECK(total == 485 + kExtra);
+    CHECK(total == 485 + kExtra + kOwnSounds);
 }
 
 static void enableAll() {
@@ -2620,6 +2621,43 @@ static void testDesktop() {
     d = {};
 }
 #endif
+
+#ifdef HV_STEAM
+static void testOwnSounds() {
+    namespace fs = std::filesystem;
+    fs::remove_all("hv-sounds-test");
+    fs::create_directories("hv-sounds-test/HyperViper Sounds");
+    std::ofstream("hv-sounds-test/HyperViper Sounds/Bonk.mp3") << "x";
+    std::ofstream("hv-sounds-test/HyperViper Sounds/Alpha.MP3") << "x";
+    std::ofstream("hv-sounds-test/HyperViper Sounds/skip.txt") << "x";
+    setSaveFolder("hv-sounds-test");
+    auto find = [](char const* name) -> Mod* {
+        for (auto& c : categories())
+            for (auto& m : c.mods) if (m.name == name) return &m;
+        return nullptr;
+    };
+    auto click = [](char const* name) {
+        for (auto& c : categories())
+            for (auto& m : c.mods) if (m.name == name) { Frame f{sim::in, sim::in, sim::head, sim::left, sim::right, sim::vel, sim::pos, 0.014f, now}; press(m, f); }
+    };
+    clean();
+    sim::lobby = {false, {}, {}};
+    frames(2);
+    CHECK(find("Own Sound 1") && find("Own Sound 1")->label() == "Own Sound 1: no file");
+    click("Reload Own Sounds");
+    CHECK(find("Own Sound 1")->label() == "Own Sound 1: Alpha");
+    CHECK(find("Own Sound 2")->label() == "Own Sound 2: Bonk");
+    CHECK(find("Own Sound 3")->label() == "Own Sound 3: no file");
+    click("Own Sound 2");
+    frames(2);
+    CHECK(sim::broadcasting);
+    CHECK(sim::fetchUrl.rfind("file:///", 0) == 0 && sim::fetchUrl.find("Bonk.mp3") != std::string::npos);
+    click("Stop Soundboard");
+    CHECK(!sim::broadcasting);
+    fs::remove_all("hv-sounds-test");
+    setSaveFolder("");
+}
+#endif
 static void testLateStart() {
     clean();
     std::remove("late.txt"); std::remove("late.txt.starting");
@@ -3564,6 +3602,7 @@ int main() {
     testBot();
 #ifdef HV_STEAM
     testDesktop();
+    testOwnSounds();
 #endif
     testLateStart();
     testMissing();

@@ -1,7 +1,7 @@
 # HyperViper Menu
 
 A Gorilla Tag mod menu for rooted Quest headsets, with its own launcher app: 21 categories, 485 mods
-and settings, saved settings, an on-screen list of enabled mods, and 10 themes. The main theme,
+and settings (505 in the Steam version), saved settings, an on-screen list of enabled mods, and 10 themes. The main theme,
 **HyperViper**, fades from purple to black and back. **ii Orange** and the others are in Menu Settings. The magnifying glass opens
 a search with a keyboard, and the menu floats in front of you.
 
@@ -67,6 +67,7 @@ can't update launchers you already gave out.
 - **Tag Mods** tags and untags players who agreed. Send them a message with what the sign means, press **Ask to Join**, and
   whoever holds a hand on their head for 3 seconds joins. The same sign stops it. Untagging needs you to be the host.
 - **Sound** plays the game's own sounds. Only you hear them.
+- **Soundboard** plays sounds from MyInstants for everyone in the lobby. In the Steam version, **Import MP3...** or **Own Sounds Folder** adds your own MP3, OGG and WAV files in Own Sound 1 to Own Sound 16.
 - **Microphone** stays muted when you want it to.
 - **Return** goes back to the categories. **Disconnect** leaves the lobby.
 - **Other HyperViper users** in the same private or modded lobby see your visual mods, effects and open menu, with its page

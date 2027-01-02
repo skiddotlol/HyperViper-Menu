@@ -37,5 +37,6 @@ void keyboardFly(Vec3& velocity, Pose const& head, float speed);
 }
 
 void setSaveFolder(char const* folder);
+std::string configFolder();
 imgui_menu::Picture const& menuLetters();
 game::PanelMesh const* screenMenu();
