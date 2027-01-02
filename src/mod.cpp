@@ -37,7 +37,7 @@ menu::Navigator nav;
 menu::Finger fingers[2];
 bool searching = false;
 std::string query;
-bool coding = false;
+bool coding = false, sounding = false;
 bool wrongCode = false;
 int foundPage = 0;
 menu::Spot spot;
@@ -120,7 +120,7 @@ std::vector<Mod*> foundMods() {
     return list;
 }
 char const* nothingFound() {
-    return !coding ? "No results found" : wrongCode ? "That code isn't right" : "4 letters, then Enter";
+    return !coding ? "No results found" : sounding ? "Type a sound name" : wrongCode ? "That code isn't right" : "4 letters, then Enter";
 }
 int firstRow() { return searching ? 1 : 0; }
 int rowsShown() { return menu::kRows - firstRow(); }
@@ -304,7 +304,7 @@ public:
         if (dirty) refresh(theme);
         bool blink = std::fmod(now, 1.0) < 0.5;
         if (searching && !::about && (changed || blink != blink_)) {
-            rows_[0].text.setText(query.empty() ? (coding ? "Code" : "Search") + std::string(blink ? "|" : " ") : query + (blink ? "|" : " "));
+            rows_[0].text.setText(query.empty() ? (coding ? (sounding ? "Sound" : "Code") : "Search") + std::string(blink ? "|" : " ") : query + (blink ? "|" : " "));
             blink_ = blink;
         }
         dirty = false;
@@ -402,7 +402,7 @@ private:
         int count = itemCount(), pages = menu::Navigator::pages(count, rowsShown());
         std::string page = std::to_string(openPage() + 1), title;
         if (!menuSettings.hideTitle)
-            title = coding ? "Bot Code" : searching ? "Search" : main ? "HyperViper Menu" : nav.category == kEnabledTab ? "Enabled" : openCategory().name;
+            title = coding ? (sounding ? "Sound Search" : "Bot Code") : searching ? "Search" : main ? "HyperViper Menu" : nav.category == kEnabledTab ? "Enabled" : openCategory().name;
         if (::about) title = ::about->name;
         else if (!menuSettings.hidePages) title += (title.empty() ? "" : " ") + ("<color=white>[" + page + "]</color>");
         title_.setText(styled(title));
@@ -490,7 +490,7 @@ void feedback(bool left, bool key = false) {
 void putInFront(Frame const& f) { spot = {f.head.pos, yawOf(f.head.rot)}; }
 void search(bool on, Frame const& f) {
     searching = on;
-    coding = wrongCode = false;
+    coding = sounding = wrongCode = false;
     query.clear();
     foundPage = 0;
     about = nullptr;
@@ -508,13 +508,26 @@ void askForCode(Frame const& f) {
     if (!onScreen) if (!floats() || !game::has(game::Need::Panel)) search(true, f);
     query.clear();
     about = nullptr;
-    coding = true, wrongCode = false;
+    coding = true, sounding = false, wrongCode = false;
 }
 void enterCode(Frame const& f) {
     if (!bot::setCode(query)) { wrongCode = true; return; }
     saveMods();
     if (searching) search(false, f);
     coding = false;
+    query.clear();
+}
+void askForSound(Frame const& f) {
+    if (!onScreen) if (!floats() || !game::has(game::Need::Panel)) search(true, f);
+    query.clear();
+    about = nullptr;
+    coding = true, sounding = true, wrongCode = false;
+}
+void enterSound(Frame const& f) {
+    searchSoundboard(query);
+    if (searching) search(false, f);
+    coding = false;
+    sounding = false;
     query.clear();
 }
 
@@ -526,6 +539,7 @@ bool pressMod(Mod& mod, Frame& f) {
     press(mod, f);
     lastPress.mod = itemOf(mod);
     if (bot::wantsCode()) askForCode(f);
+    if (takeSoundboardQuery()) askForSound(f);
     return true;
 }
 
@@ -534,6 +548,7 @@ void typeKey(char id) {
     wrongCode = false;
     if (id == menu::kClear) query.clear();
     else if (id == menu::kErase) { if (!query.empty()) query.pop_back(); }
+    else if (coding && sounding) { if (query.size() < menu::kMaxQuery) query += static_cast<char>(std::tolower(static_cast<unsigned char>(id))); }
     else if (coding) { if (id != ' ' && query.size() < 4) query += id; }
     else if (query.size() < menu::kMaxQuery) query += static_cast<char>(std::tolower(static_cast<unsigned char>(id)));
 }
@@ -542,7 +557,7 @@ void onKey(int key, bool left, Frame& f) {
     char id = menu::kKeys[static_cast<size_t>(key)].id;
     keyboard.flash(key, f.time);
     feedback(left, true);
-    if (id == menu::kEnter && coding) enterCode(f);
+    if (id == menu::kEnter && coding) { if (sounding) enterSound(f); else enterCode(f); }
     else if (id == menu::kEnter) {
         auto found = foundMods();
         if (found.empty() || !pressMod(*found[0], f)) return;
@@ -612,7 +627,7 @@ public:
         panel_.setVisible(true);
     }
     void close() {
-        open_ = dragging_ = asked_ = wasDown_ = coding = false;
+        open_ = dragging_ = asked_ = wasDown_ = coding = sounding = false;
         about = nullptr;
         panel_.setVisible(false);
         beam_.setVisible(false);
@@ -663,7 +678,7 @@ public:
         auto mods = coding ? std::vector<Mod*>{} : n.searching ? foundMods() : tabMods();
         int first = n.searching ? 1 : 0, rows = menu::kRows - first, count = static_cast<int>(mods.size());
         n.page = std::min(top_, std::max(0, count - 1)) / rows, n.pages = menu::Navigator::pages(count, rows);
-        n.title.code = codeOf(coding ? kCodePage : n.searching ? kSearchPage : every ? kMainMenu : tab_ == kEnabledTab ? kEnabledList : tabName(categories()[static_cast<size_t>(categoryAt(tab_) - 1)].name));
+        n.title.code = codeOf(coding && !sounding ? kCodePage : n.searching ? kSearchPage : every ? kMainMenu : tab_ == kEnabledTab ? kEnabledList : tabName(categories()[static_cast<size_t>(categoryAt(tab_) - 1)].name));
         n.title.value = tab_ == kEnabledTab ? count : 0;
         for (int i = 0; i < rows && n.page * rows + i < count; i++) n.rows[static_cast<size_t>(i + first)] = itemOf(*mods[static_cast<size_t>(n.page * rows + i)]);
     }
@@ -683,7 +698,7 @@ public:
         imgui_menu::mesh(shape_);
         obey(did, mods, view.asking, false, f);
     }
-    void leaveScreen() { coding = steam::typing = steam::overMenu = false; about = nullptr; query.clear(); }
+    void leaveScreen() { coding = sounding = steam::typing = steam::overMenu = false; about = nullptr; query.clear(); }
     game::PanelMesh const& shape() const { return shape_; }
 #endif
 
@@ -693,7 +708,7 @@ private:
             tab_ = did.tab;
             top_ = 0;
             about = nullptr;
-            coding = false;
+            coding = sounding = false;
             query.clear();
             feedback(left);
         } else if (did.turn) {
@@ -707,8 +722,8 @@ private:
             feedback(left);
         } else if (did.key) {
             feedback(left, true);
-            if (did.key == menu::kClose && coding) { coding = false; query.clear(); }
-            else if (did.key == menu::kEnter && coding) enterCode(f);
+            if (did.key == menu::kClose && coding) { coding = sounding = false; query.clear(); }
+            else if (did.key == menu::kEnter && coding) { if (sounding) enterSound(f); else enterCode(f); }
             else if (did.key == menu::kClose) { tab_ = kEnabledTab; query.clear(); }
             else if (did.key != menu::kEnter) typeKey(did.key);
             else if (auto found = foundMods(); !found.empty()) pressMod(*found[0], f);
@@ -845,7 +860,7 @@ private:
         v.tab = tab_;
         v.searching = (tab_ == find && tab_ != all_) || coding;
         v.query = query;
-        v.prompt = coding ? "Code" : "Search";
+        v.prompt = coding ? (sounding ? "Sound" : "Code") : "Search";
         v.hint = "Hold " + std::string(askButton()) + ": info";
         if (about) {
             auto words = aboutMod(*about);
@@ -930,7 +945,7 @@ MenuNote yourMenu(Frame const& f) {
         auto mods = main ? std::vector<Mod*>{} : openMods();
         int count = itemCount();
         n.page = openPage(), n.pages = menu::Navigator::pages(count, rowsShown());
-        n.title.code = codeOf(coding ? kCodePage : searching ? kSearchPage : main ? kMainMenu : nav.category == kEnabledTab ? kEnabledList : tabName(openCategory().name));
+        n.title.code = codeOf(coding && !sounding ? kCodePage : searching ? kSearchPage : main ? kMainMenu : nav.category == kEnabledTab ? kEnabledList : tabName(openCategory().name));
         n.title.value = count;
         for (int i = firstRow(); i < menu::kRows && itemAt(i) < count; i++) {
             int item = itemAt(i);

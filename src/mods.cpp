@@ -1285,6 +1285,7 @@ std::vector<Category> build() {
     }});
 
     all.push_back(soundCategory());
+    all.push_back(soundboardCategory());
     all.push_back(micCategory());
 
     all.push_back({"Info Display", {
@@ -1493,6 +1494,7 @@ void pauseMods() {
     endGuard();
     bot::pause();
     stopTags();
+    stopSoundboard();
     for (auto& c : categories())
         if (!c.alwaysAllowed)
             for (auto& m : c.mods) setRunning(m, false);

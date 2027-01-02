@@ -19,6 +19,7 @@
 #include "mods.hpp"
 #include "others.hpp"
 #include "projectiles.hpp"
+#include "sound.hpp"
 #include "vtable.hpp"
 #ifdef HV_STEAM
 #include "steam.hpp"
@@ -59,6 +60,9 @@ std::vector<std::pair<int, bool>> heard;
 bool micThere = true, recording = true, echo = false;
 int restarts = 0;
 game::MicQuality mic{16000, 20000};
+std::string broadcast, fetchUrl, fetchBody;
+game::Fetch fetch = game::Fetch::Idle;
+bool broadcasting = false, audioReady = false;
 bool rigFirst = true;
 int jumps = 0;
 float wallAt = -1;
@@ -253,6 +257,19 @@ void restartMic() { sim::recording = true; sim::restarts++; }
 void setMicEcho(bool on) { sim::echo = on; }
 std::optional<MicQuality> micQuality() { return sim::micThere ? std::optional(sim::mic) : std::nullopt; }
 void setMicQuality(MicQuality q) { sim::mic = q; sim::changes++; }
+void fetchText(std::string const& url) {
+    sim::fetchUrl = url, sim::fetch = Fetch::Done, sim::changes++;
+    sim::fetchBody =
+        "<button class=\"small-button\" onclick=\"play('/media/sounds/bonk.mp3', 'loader-1', 'x')\"><a href=\"/en/instant/x/\" class=\"instant-link link-secondary\">Bonk &amp; Co</a></div>"
+        "<button class=\"small-button\" onclick=\"play('/media/sounds/second.mp3', 'loader-2', 'y')\"><a href=\"/en/instant/y/\" class=\"instant-link link-secondary\">Second</a></div>";
+}
+Fetch fetchState() { return sim::fetch; }
+std::string fetchTextBody() { return sim::fetchBody; }
+void fetchAudio(std::string const& url) { sim::fetchUrl = url, sim::fetch = Fetch::Done, sim::audioReady = true, sim::changes++; }
+bool playFetchedAudio() { if (!sim::audioReady) return false; sim::broadcasting = true, sim::changes++; return true; }
+float fetchedAudioLength() { return 0.4f; }
+void stopVoiceSound() { if (sim::broadcasting) sim::changes++; sim::broadcasting = false; }
+bool voiceSoundActive() { return sim::broadcasting; }
 
 std::optional<Vec3> controller(bool l) { return sim::hands[l]; }
 void setController(bool l, Vec3 p) { sim::hands[l] = p; sim::changes++; }
@@ -430,7 +447,7 @@ static void testEveryMod() {
             if (m && m % menu::kRows == 0) touch(menu::kNext);
             int row = int(m) % menu::kRows;
             CHECK(rowText(row) == mod.label());
-            if (all[c].alwaysAllowed || all[c].name == "Bot") continue;
+            if (all[c].alwaysAllowed || all[c].name == "Bot" || mod.name == "Search MyInstants") continue;
             std::string before = mod.label();
             sim::in = {};
             frames(2);
@@ -472,7 +489,7 @@ static void testEveryMod() {
     CHECK(dead == 0);
     CHECK(restored());
     std::printf("%zu categories, %zu mods and settings\n", all.size(), total);
-    CHECK(total == 464 + kExtra);
+    CHECK(total == 485 + kExtra);
 }
 
 static void enableAll() {
@@ -1162,6 +1179,34 @@ static void testRig() {
 }
 
 static void testSound() {
+    clean();
+    sim::lobby = {true, true, "x"};
+    frames(2);
+    click("Search MyInstants");
+    CHECK(takeSoundboardQuery() && !takeSoundboardQuery());
+    searchSoundboard("bonk");
+    CHECK(sim::fetchUrl == "https://www.myinstants.com/en/search/?name=bonk");
+    frames(2);
+    CHECK(named("Sound 1").label() == "Sound 1: Bonk & Co" && named("Sound 2").label() == "Sound 2: Second");
+    CHECK(named("Sound 3").label() == "Sound 3: no sound yet");
+    pressMod("Sound 2"); frames(2);
+    CHECK(sim::broadcasting && sim::fetchUrl == "https://www.myinstants.com/media/sounds/second.mp3");
+    frames(80); CHECK(!sim::broadcasting);
+    pressMod("Sound 1"); frames(2); CHECK(sim::broadcasting);
+    pressMod("Stop Soundboard"); CHECK(!sim::broadcasting);
+    pressMod("Mute Microphone"); frames(20); CHECK(!sim::recording);
+    pressMod("Sound 1"); frames(2); CHECK(sim::broadcasting && sim::recording);
+    frames(80); CHECK(!sim::broadcasting && !sim::recording);
+    pressMod("Mute Microphone"); frames(5); CHECK(sim::recording && !named("Mute Microphone").enabled);
+    searchSoundboard("");
+    CHECK(sim::fetchUrl == "https://www.myinstants.com/en/index/us/");
+    frames(2);
+    pressMod("Next Soundboard Page");
+    CHECK(sim::fetchUrl == "https://www.myinstants.com/en/index/us/?page=2");
+    frames(2);
+    pressMod("Previous Soundboard Page");
+    CHECK(sim::fetchUrl == "https://www.myinstants.com/en/index/us/");
+    frames(2);
     clean();
     pressMod("Wolf Sound Spam [RG]"); sim::heard.clear();
     frames(72);

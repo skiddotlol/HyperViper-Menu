@@ -22,7 +22,7 @@ enum class Need {
     None, Move, Noclip, Turn, Raycast, Touch, Jump, Slide, Freeze, Arms, Hands, TimeScale, Sky, Weather, Fog,
     Light, View, Lod, Textures, Smoothing, Volume, Physics, Leave, Rig, Sounds, Mic, Panel,
     Models, Body, Voice, Hide, Snow, Leaves, SkyColor, Ambience, Cosmetics,
-    MapZones, Wind, Nickname, Gravity, Clock, Ping, Others, Projectiles, Tagging
+    MapZones, Wind, Nickname, Gravity, Clock, Ping, Others, Projectiles, Tagging, Soundboard
 };
 bool has(Need n);
 
@@ -125,6 +125,16 @@ enum class ZoneKind { Map, Network, Wind };
 std::vector<Zone> zones(ZoneKind kind);
 void playClick(int sound, float volume);
 void playGameSound(int id, bool left, float volume);
+
+enum class Fetch { Idle, Busy, Done, Failed };
+void fetchText(std::string const& url);
+Fetch fetchState();
+std::string fetchTextBody();
+void fetchAudio(std::string const& url);
+bool playFetchedAudio();
+float fetchedAudioLength();
+void stopVoiceSound();
+bool voiceSoundActive();
 
 std::optional<bool> micRecording();
 void setMicRecording(bool on);

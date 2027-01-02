@@ -47,7 +47,10 @@ F localRig, rigTeleportField, mapTarget, mapTwist, mapShift, rigCreator;
 M playerActor;
 std::array<F, 3> rigParts;
 C rigClass;
-M handSound, netRecorder, micGetOn, micSetOn, micRestart, micSetEcho, micGetRate, micSetRate, micGetBits, micSetBits;
+M handSound, netRecorder, micGetOn, micSetOn, micRestart, micSetEcho, micGetRate, micSetRate, micGetBits, micSetBits,
+    micSetSource, micSetClip, micSetLoop;
+C webRequestClass, downloadHandlerClass, multimediaClass, downloadAudioClass;
+M webGet, webSend, webIsDone, webGetError, webGetHandler, webDispose, dhText, audioGetClip, audioGetContent, clipLength;
 M bendUpdate, bendTrack, trSetLocalRot;
 F bendPlayer, bendCan, bendUsing, bendBody, bendStart, bendLeft, bendRight, bendShoulders;
 enum { kNotYet, kHooked, kFailed } rigHook = kNotYet;
@@ -344,6 +347,27 @@ bool init() {
     micSetRate = findMethod(mic, "set_SamplingRate", {"POpusCodec.Enums.SamplingRate"});
     micGetBits = findMethod(mic, "get_Bitrate");
     micSetBits = findMethod(mic, "set_Bitrate", {INT});
+    micSetSource = findMethod(mic, "set_SourceType", {"Photon.Voice.Unity.Recorder.InputSourceType"});
+    if (!micSetSource) micSetSource = il2cpp::findAnyMethod(mic, "set_SourceType", 1);
+    micSetClip = findMethod(mic, "set_AudioClip", {"UnityEngine.AudioClip"});
+    micSetLoop = findMethod(mic, "set_LoopAudioClip", {BOOL});
+    webRequestClass = findClass("UnityEngine.UnityWebRequestModule", "UnityEngine.Networking", "UnityWebRequest");
+    if (!webRequestClass) webRequestClass = il2cpp::findClassAnywhere("UnityEngine.UnityWebRequestModule", "UnityEngine.Networking", "UnityWebRequest");
+    downloadHandlerClass = findClass("UnityEngine.UnityWebRequestModule", "UnityEngine.Networking", "DownloadHandler");
+    multimediaClass = findClass("UnityEngine.UnityWebRequestModule", "UnityEngine.Networking", "UnityWebRequestMultimedia");
+    downloadAudioClass = findClass("UnityEngine.UnityWebRequestModule", "UnityEngine.Networking", "DownloadHandlerAudioClip");
+    webGet = findMethod(webRequestClass, "Get", {STR});
+    webSend = findMethod(webRequestClass, "SendWebRequest");
+    webIsDone = findMethod(webRequestClass, "get_isDone");
+    webGetError = findMethod(webRequestClass, "get_error");
+    webGetHandler = findMethod(webRequestClass, "get_downloadHandler");
+    webDispose = findMethod(webRequestClass, "Dispose");
+    dhText = findMethod(downloadHandlerClass, "get_text");
+    audioGetClip = findMethod(multimediaClass, "GetAudioClip", {STR, "UnityEngine.AudioType"});
+    if (!audioGetClip) audioGetClip = il2cpp::findAnyMethod(multimediaClass, "GetAudioClip", 2);
+    audioGetContent = findMethod(downloadAudioClass, "GetContent", {"UnityEngine.Networking.UnityWebRequest"});
+    if (!audioGetContent) audioGetContent = il2cpp::findAnyMethod(downloadAudioClass, "GetContent", 1);
+    clipLength = findMethod(clip, "get_length");
     rigParts = {findField(rigClass, "head"), findField(rigClass, "leftHand"), findField(rigClass, "rightHand")};
     mapTarget = findField(map, "rigTarget");
     mapTwist = findField(map, "trackingRotationOffset");
@@ -561,6 +585,7 @@ bool has(Need n) {
         case Need::Projectiles: return shotClass && shotKnock && poolsInstance && poolThere && poolTake && poolPut && goGetTag && objName && shotLaunch && componentGetObject && goGetActive && behaviourSetEnabled;
         case Need::Others: return !othersMissing();
         case Need::Mic: return netRecorder && micGetOn && micSetOn && micRestart && micSetEcho && micGetRate && micSetRate && micGetBits && micSetBits;
+        case Need::Soundboard: return netRecorder && micSetOn && micRestart && micSetSource && micSetClip && micSetLoop && webGet && webSend && webIsDone && webGetError && webGetHandler && dhText && audioGetClip && audioGetContent && clipLength;
         case Need::Rig: return rigHook != kFailed && rigPost && localRig && rigParts[0] && rigParts[1] && rigParts[2] && mapTarget && mapTwist;
     }
     return false;
@@ -1057,6 +1082,37 @@ Il2CppObject* recorder() {
     auto* r = net ? call(netRecorder, net) : nullptr;
     return isAlive(r) ? r : nullptr;
 }
+constexpr int kMicrophoneSource = 0, kAudioClipSource = 1;
+bool voicePlaying = false;
+il2cpp::Ref webRequest, fetchedClip;
+Fetch fetchStatus = Fetch::Idle;
+bool fetchingSound = false;
+std::string fetchBody;
+float fetchedSeconds = 0;
+void disposeRequest() {
+    if (auto* old = webRequest.get(); isAlive(old)) {
+        if (webDispose) call(webDispose, old);
+        else if (objDestroy) call(objDestroy, nullptr, old);
+    }
+    webRequest.reset();
+}
+int audioKind(std::string const& url) {
+    auto lower = url;
+    for (auto& c : lower) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (lower.size() >= 4 && lower.compare(lower.size() - 4, 4, ".ogg") == 0) return 6;
+    if (lower.size() >= 4 && lower.compare(lower.size() - 4, 4, ".wav") == 0) return 8;
+    return 5;
+}
+void beginRequest(Il2CppObject* req, bool sound) {
+    disposeRequest();
+    fetchStatus = Fetch::Failed;
+    fetchingSound = sound;
+    fetchBody.clear();
+    if (!isAlive(req)) return;
+    webRequest = il2cpp::Ref(req);
+    call(webSend, req);
+    fetchStatus = Fetch::Busy;
+}
 }
 std::optional<bool> micRecording() {
     auto* r = recorder();
@@ -1076,6 +1132,75 @@ void setMicQuality(MicQuality q) {
     if (!r) return;
     call(micSetRate, r, q.rate);
     call(micSetBits, r, q.bits);
+}
+
+bool voiceSoundActive() { return voicePlaying; }
+void fetchText(std::string const& url) {
+    fetchedClip.reset();
+    fetchedSeconds = 0;
+    fetchStatus = Fetch::Failed;
+    if (!webGet || !webSend || !webIsDone || !webGetError) return;
+    Il2CppObject* arg = il2cpp::newString(url);
+    beginRequest(arg ? call(webGet, nullptr, arg) : nullptr, false);
+}
+void fetchAudio(std::string const& url) {
+    disposeRequest();
+    fetchedClip.reset();
+    fetchedSeconds = 0;
+    fetchBody.clear();
+    fetchingSound = true;
+    fetchStatus = Fetch::Failed;
+    if (!audioGetClip || !webSend || !webIsDone || !webGetError || !audioGetContent) return;
+    Il2CppObject* arg = il2cpp::newString(url);
+    if (!arg) return;
+    auto* req = call(audioGetClip, nullptr, arg, audioKind(url));
+    if (!isAlive(req)) return;
+    webRequest = il2cpp::Ref(req);
+    call(webSend, req);
+    fetchStatus = Fetch::Busy;
+}
+Fetch fetchState() {
+    if (fetchStatus != Fetch::Busy) return fetchStatus;
+    auto* req = webRequest.get();
+    if (!isAlive(req)) return fetchStatus = Fetch::Failed;
+    if (!get<bool>(webIsDone, req).value_or(false)) return fetchStatus;
+    auto* errorText = webGetError ? call(webGetError, req) : nullptr;
+    std::string error = errorText ? il2cpp::toString(errorText) : "";
+    if (!error.empty()) return fetchStatus = Fetch::Failed;
+    if (!fetchingSound) {
+        auto* handler = webGetHandler ? call(webGetHandler, req) : nullptr;
+        auto* text = handler && dhText ? call(dhText, handler) : nullptr;
+        fetchBody = text ? il2cpp::toString(text) : "";
+        return fetchStatus = Fetch::Done;
+    }
+    auto* made = audioGetContent ? call(audioGetContent, nullptr, req) : nullptr;
+    if (!isAlive(made)) return fetchStatus = Fetch::Failed;
+    fetchedClip = il2cpp::Ref(made);
+    fetchedSeconds = get<float>(clipLength, made).value_or(0);
+    return fetchStatus = Fetch::Done;
+}
+std::string fetchTextBody() { return fetchBody; }
+bool playFetchedAudio() {
+    auto* r = has(Need::Soundboard) ? recorder() : nullptr;
+    auto* clip = fetchedClip.get();
+    if (!r || !isAlive(clip)) return false;
+    call(micSetLoop, r, false);
+    call(micSetClip, r, clip);
+    call(micSetSource, r, kAudioClipSource);
+    call(micSetOn, r, true);
+    call(micRestart, r, true);
+    voicePlaying = true;
+    return true;
+}
+float fetchedAudioLength() { return fetchedSeconds; }
+void stopVoiceSound() {
+    if (!voicePlaying) return;
+    voicePlaying = false;
+    if (auto* r = recorder()) {
+        call(micSetSource, r, kMicrophoneSource);
+        call(micSetOn, r, true);
+        call(micRestart, r, true);
+    }
 }
 
 Object Object::shape(Shape s, Vec3 size, Color color, bool solid) {

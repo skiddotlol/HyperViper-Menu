@@ -1,14 +1,18 @@
 #include "sound.hpp"
 
 #include <array>
+#include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <string_view>
+#include <utility>
 
 using game::Need, game::Object;
 
 namespace {
 
-constexpr int kSounds = 340;
+constexpr int kSoundIds = 340;
 constexpr float kVolumes[]{0.1f, 0.3f, 0.6f};
 int volume = 1, custom = 0;
 void play(int id, bool left = false) { game::playGameSound(id, left, kVolumes[volume]); }
@@ -30,13 +34,13 @@ template <int First, int Second>
 int alternate() { static bool second = false; second = !second; return second ? Second : First; }
 
 template <int Step>
-void changeCustom(Frame&) { custom = (custom + Step + kSounds) % kSounds; play(custom); }
+void changeCustom(Frame&) { custom = (custom + Step + kSoundIds) % kSoundIds; play(custom); }
 template <int Id>
 Mod note(char const* name) { return {name, Mod::Action, Need::Sounds, [](Frame&) { play(Id); }, nullptr, nullptr, 0, nullptr, {}, false}; }
 
 std::vector<char const*> numbers() {
-    static std::array<std::string, kSounds> const names = [] {
-        std::array<std::string, kSounds> n;
+    static std::array<std::string, kSoundIds> const names = [] {
+        std::array<std::string, kSoundIds> n;
         for (size_t i = 0; i < n.size(); i++) n[i] = std::to_string(i);
         return n;
     }();
@@ -83,6 +87,136 @@ Mod micFlag(char const* name) {
     return {name, Mod::Toggle, Need::Mic, nullptr, [] { *Flag = true; }, [] { *Flag = false; }, 0, nullptr, {}, false};
 }
 
+constexpr int kSlots = 16, kShow = 36;
+struct Found { std::string title, url; };
+std::vector<Found> found;
+std::string soundQuery;
+int soundPage = 1;
+bool wantsSoundSearch = false, loadingList = false, loadingClip = false;
+double soundEnds = 0;
+
+std::string trim(std::string const& s) {
+    size_t a = 0, b = s.size();
+    while (a < b && s[a] == ' ') a++;
+    while (b > a && s[b - 1] == ' ') b--;
+    return s.substr(a, b - a);
+}
+std::string encode(std::string const& s) {
+    std::string out;
+    for (unsigned char c : s) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.') out += static_cast<char>(c);
+        else if (c == ' ') out += '+';
+        else { char buf[4]; std::snprintf(buf, sizeof buf, "%%%02X", c); out += buf; }
+    }
+    return out;
+}
+std::string decode(std::string s) {
+    static constexpr std::pair<char const*, char const*> pairs[]{
+        {"&amp;", "&"}, {"&quot;", "\""}, {"&#039;", "'"}, {"&#39;", "'"}, {"&#x27;", "'"}, {"&apos;", "'"}, {"&lt;", " "}, {"&gt;", " "}, {"&nbsp;", " "}};
+    for (auto const& [from, to] : pairs)
+        for (size_t at = s.find(from); at != s.npos; at = s.find(from, at + 1)) s.replace(at, std::string_view(from).size(), to);
+    return s;
+}
+std::string cleanTitle(std::string s) {
+    s = trim(s);
+    if (s.size() > 48) {
+        size_t cut = 48;
+        while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80) cut--;
+        s.resize(cut);
+        s = trim(s);
+    }
+    for (auto& c : s) if (c == '<' || c == '>' || c == '\n' || c == '\r' || c == '\t') c = ' ';
+    return trim(s);
+}
+std::vector<Found> parseInstants(std::string const& html) {
+    std::vector<Found> list;
+    std::string const play = "onclick=\"play('", link = "class=\"instant-link link-secondary\">";
+    for (size_t at = 0; list.size() < static_cast<size_t>(kShow);) {
+        at = html.find(play, at);
+        if (at == html.npos) break;
+        size_t pathStart = at + play.size(), pathEnd = html.find('\'', pathStart);
+        if (pathEnd == html.npos) break;
+        std::string path = html.substr(pathStart, pathEnd - pathStart);
+        size_t linkAt = html.find(link, pathEnd);
+        if (linkAt == html.npos) break;
+        size_t titleStart = linkAt + link.size(), titleEnd = html.find("</a>", titleStart);
+        if (titleEnd == html.npos) break;
+        std::string title = cleanTitle(decode(html.substr(titleStart, titleEnd - titleStart)));
+        if (path.rfind("/media/sounds/", 0) == 0 && !title.empty()) list.push_back({title, "https://www.myinstants.com" + path});
+        at = titleEnd;
+    }
+    return list;
+}
+void loadList() {
+    std::string url = soundQuery.empty() ? "https://www.myinstants.com/en/index/us/" : "https://www.myinstants.com/en/search/?name=" + encode(soundQuery);
+    if (soundPage > 1) url += (soundQuery.empty() ? "?page=" : "&page=") + std::to_string(soundPage);
+    found.clear();
+    loadingList = true;
+    loadingClip = false;
+    game::fetchText(url);
+}
+void turnPage(int by) {
+    int next = soundPage + by;
+    if (next < 1) return;
+    soundPage = next;
+    loadList();
+}
+void playSlot(int slot) {
+    if (slot < 0 || slot >= static_cast<int>(found.size())) return;
+    game::fetchAudio(found[static_cast<size_t>(slot)].url);
+    loadingList = false;
+    loadingClip = true;
+}
+template <size_t Slot>
+char const* slotTitle() {
+    if (Slot < found.size()) return found[Slot].title.c_str();
+    return loadingList ? "loading..." : "no sound yet";
+}
+template <size_t Slot>
+Mod slotMod(char const* name) {
+    return {name, Mod::Action, Need::Soundboard, [](Frame&) { playSlot(static_cast<int>(Slot)); }, nullptr, nullptr, 0, nullptr, {}, false, false, slotTitle<Slot>};
+}
+void soundboardFrame(Frame& f) {
+    if (soundEnds > 0 && f.time >= soundEnds) {
+        soundEnds = 0;
+        game::stopVoiceSound();
+    }
+    if (loadingList) {
+        auto state = game::fetchState();
+        if (state == game::Fetch::Done) {
+            loadingList = false;
+            found = parseInstants(game::fetchTextBody());
+            if (found.size() > static_cast<size_t>(kSlots)) found.resize(static_cast<size_t>(kSlots));
+        } else if (state == game::Fetch::Failed) loadingList = false;
+    }
+    if (loadingClip) {
+        auto state = game::fetchState();
+        if (state == game::Fetch::Done) {
+            loadingClip = false;
+            if (game::playFetchedAudio()) {
+                float length = game::fetchedAudioLength();
+                soundEnds = f.time + (length > 0 ? static_cast<double>(length) : 3.0) + 0.35;
+            }
+        } else if (state == game::Fetch::Failed) loadingClip = false;
+    }
+}
+
+}
+
+void stopSoundboard() {
+    soundEnds = 0;
+    loadingClip = false;
+    game::stopVoiceSound();
+}
+void searchSoundboard(std::string const& query) {
+    soundQuery = trim(query);
+    soundPage = 1;
+    loadList();
+}
+bool takeSoundboardQuery() {
+    bool wanted = wantsSoundSearch;
+    wantsSoundSearch = false;
+    return wanted;
 }
 
 Category soundCategory() {
@@ -99,7 +233,7 @@ Category soundCategory() {
         spamMod<[] { return 337; }>("Scream Sound Spam [RG]"),
         spamMod<[] { return 338; }>("Slap Sound Spam [RG]"),
         spamMod<[] { return between(336, 337); }>("Jmancurly Sound Spam [RG]"),
-        spamMod<[] { return between(0, kSounds - 1); }>("Random Sound Spam [RG]"),
+        spamMod<[] { return between(0, kSoundIds - 1); }>("Random Sound Spam [RG]"),
         spamMod<[] { return 215; }>("High Pitch Sound Spam [RG]"),
         spamMod<[] { return 244; }>("Ding Sound Spam [RG]"),
         spamMod<[] { return std::rand() / 7 % 2 ? between(40, 53) : between(214, 220); }>("Crystal Sound Spam [RG]"),
@@ -124,6 +258,20 @@ Category soundCategory() {
     }};
 }
 
+Category soundboardCategory() {
+    return {"Soundboard", {
+        {"Search MyInstants", Mod::Action, Need::Soundboard, [](Frame&) { wantsSoundSearch = true; }, nullptr, nullptr, 0, nullptr, {}, false},
+        {"Trending Sounds", Mod::Action, Need::Soundboard, [](Frame&) { searchSoundboard(""); }, nullptr, nullptr, 0, nullptr, {}, false},
+        {"Previous Soundboard Page", Mod::Action, Need::Soundboard, [](Frame&) { turnPage(-1); }, nullptr, nullptr, 0, nullptr, {}, false},
+        {"Next Soundboard Page", Mod::Action, Need::Soundboard, [](Frame&) { turnPage(1); }, nullptr, nullptr, 0, nullptr, {}, false},
+        {"Stop Soundboard", Mod::Action, Need::Soundboard, [](Frame&) { stopSoundboard(); }, nullptr, nullptr, 0, nullptr, {}, false},
+        slotMod<0>("Sound 1"), slotMod<1>("Sound 2"), slotMod<2>("Sound 3"), slotMod<3>("Sound 4"),
+        slotMod<4>("Sound 5"), slotMod<5>("Sound 6"), slotMod<6>("Sound 7"), slotMod<7>("Sound 8"),
+        slotMod<8>("Sound 9"), slotMod<9>("Sound 10"), slotMod<10>("Sound 11"), slotMod<11>("Sound 12"),
+        slotMod<12>("Sound 13"), slotMod<13>("Sound 14"), slotMod<14>("Sound 15"), slotMod<15>("Sound 16"),
+    }};
+}
+
 Category micCategory() {
     return {"Microphone", {
         micFlag<&muted>("Mute Microphone"),
@@ -139,11 +287,15 @@ void micFrame(Frame& f) {
             for (auto& m : c.mods)
                 if (m.name == "Mute Microphone") { press(m, f); game::playClick(menuSettings.sound, 0.6f); }
 
+    soundboardFrame(f);
+    bool playing = game::voiceSoundActive();
+    bool want = !muted || playing;
     if (auto recording = game::micRecording()) {
-        if (muted && *recording) { game::setMicRecording(false); stopped = true; }
-        if (!muted && stopped) { game::setMicRecording(true); stopped = false; }
-        if (hearSelf || echoing) game::setMicEcho(hearSelf);
-        echoing = hearSelf;
+        if (!want && *recording) { game::setMicRecording(false); stopped = true; }
+        if (want && stopped) { game::setMicRecording(true); stopped = false; }
+        bool echoWanted = hearSelf || playing;
+        if (echoWanted || echoing) game::setMicEcho(echoWanted);
+        echoing = echoWanted;
     }
 
     if (!muted && !showMic) { icon.destroy(); return; }
